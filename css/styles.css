@@ -491,9 +491,8 @@ select:focus {
   100% { background: transparent; }
 }
 
-/* ── header jump button (🗃️). The class name is from the idea box's
-   old 💡 jump; the idea box itself was retired in v1.26. ── */
-.idea-jump { min-width: 44px; padding: 0.35rem 0.6rem; }
+/* ── header jump button (📋 to the Ledger since v1.28) ── */
+.header-jump { min-width: 44px; padding: 0.35rem 0.6rem; }
 
 /* ── tab bar (v1.2 ship 1) ── */
 /* room for the fixed bar + iOS home-indicator inset */
@@ -589,8 +588,21 @@ select:focus {
   border-radius: 10px;
 }
 .cards-list li + li { margin-top: 0.75rem; }
-.card-row { padding: 0.35rem 0.25rem 0.25rem; justify-content: space-between; gap: 0.6rem; }
-.card-row-name { display: flex; flex-direction: column; font-weight: 600; min-width: 0; flex: 1; }
+/* v1.28: a grid, not the manager row's flex. Top line: face · name ·
+   amount, so the amounts line up down the right edge. Under it, the note
+   and any flag span the name and amount columns. */
+.cards-list .card-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.6rem;
+  row-gap: 0.1rem;
+  padding: 0.35rem 0.25rem 0.25rem;
+}
+.card-row-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.card-row > .card-row-note,
+.card-row > .card-row-retired,
+.card-row > .card-row-stale { grid-column: 2 / -1; margin-top: 0; }
 
 /* CSS-drawn mini card face (v1.6): base colour always paints; the
    gradient + chip + network circles layer on where supported */
@@ -686,8 +698,18 @@ select:focus {
   border-radius: 10px;
   background: #fff;
 }
-.card-row-note { font-size: 0.75rem; font-weight: 400; color: var(--ink-soft); }
-.card-row-amount { flex-shrink: 0; font-size: 0.875rem; font-weight: 600; color: var(--green-deep); }
+/* v1.28: two lines, then "…"; the full note is in the editor */
+.card-row-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+.card-row-amount { font-size: 0.875rem; font-weight: 600; color: var(--green-deep); text-align: right; white-space: nowrap; }
 .card-row-amount.card-over { color: var(--danger); }
 .card-bar-over { background: var(--danger); }
 
@@ -1405,7 +1427,7 @@ button.inflow-row { cursor: pointer; }
 }
 
 /* ── v1.25: the $ shortcut ── */
-/* filled green so it stands out from the pale 🗃️ and the pills */
+/* filled green so it stands out from the pale 📋 and the pills */
 .money-jump {
   min-width: 44px;
   padding: 0.35rem 0.6rem;

@@ -981,9 +981,8 @@ async function refreshCategories() {
 
 document.getElementById("cat-add").addEventListener("click", () => openCategoryDialog(null));
 
-// Header 🗃️: the card lives below the ledger (rare-use), but reaching
-// it must not require scrolling past the whole ledger — same pattern
-// as the old 💡 idea jump. The glide is hand-rolled: iOS PWAs silently
+// Header jumps (🗃️ to Categories from 2026-07-29, 📋 to the Ledger
+// since v1.28) scroll to a card far down Money. The glide is hand-rolled: iOS PWAs silently
 // ignore smooth scrollIntoView (💡 only glided because focusing its
 // input made iOS animate toward the keyboard). Phone-found 2026-07-29.
 function glideTo(element) {
@@ -1011,9 +1010,11 @@ function glideTo(element) {
   }, 100);
 }
 
-document.getElementById("cat-jump").addEventListener("click", () => {
-  showTab("money"); // the card lives in the Money panel
-  glideTo(document.querySelector(".cat-card"));
+// v1.28: the header jump goes to the Ledger, not Categories (Shawn no
+// longer needs the shortcut there; Categories stays at the foot of Money)
+document.getElementById("ledger-jump").addEventListener("click", () => {
+  showTab("money"); // the ledger lives in the Money panel
+  glideTo(document.querySelector(".ledger-card"));
 });
 
 function openCategoryDialog(category) {
@@ -1373,14 +1374,18 @@ function renderCards(expenses) {
       // CSS-drawn mini card (v1.6) as the ever-present fallback
       const art = miniCardArt(c);
 
-      const left = document.createElement("span");
-      left.className = "card-row-name";
-      left.textContent = c.name;
+      // v1.28: name and amount share the top line so the caps scan down
+      // one edge; the note and any flag sit under them at full width,
+      // the note cut to two lines. The full note is in the editor (tap).
+      const name = document.createElement("span");
+      name.className = "card-row-name";
+      name.textContent = c.name;
+      const below = [];
       if (c.note) {
         const note = document.createElement("span");
         note.className = "card-row-note";
         note.textContent = c.note;
-        left.append(note);
+        below.push(note);
       }
       // v1.17: the rule behind this card's advice has aged out. Said
       // here rather than on the picker tile — the tile answers "am I
@@ -1390,19 +1395,19 @@ function renderCards(expenses) {
         const flag = document.createElement("span");
         flag.className = "card-row-retired";
         flag.textContent = "retired — not in the picker";
-        left.append(flag);
+        below.push(flag);
       } else if (c.bills_only) {
         // v1.26: not dimmed and not sunk — it is in use, just never
         // picked by hand. The line says why its tile is missing.
         const flag = document.createElement("span");
         flag.className = "card-row-retired";
         flag.textContent = "bills only — not in the logging picker";
-        left.append(flag);
+        below.push(flag);
       } else if (c.stale) {
         const flag = document.createElement("span");
         flag.className = "card-row-stale";
         flag.textContent = `rules need a check — set ${shortDateFmt.format(isoToDate(c.earn_review_date))}`;
-        left.append(flag);
+        below.push(flag);
       }
 
       const right = document.createElement("span");
@@ -1415,7 +1420,7 @@ function renderCards(expenses) {
       } else {
         right.textContent = `${sgd.format(c.spentCents / 100)} of ${sgdWhole.format(Math.round(c.capCents / 100))}`;
       }
-      row.append(art, left, right);
+      row.append(art, name, right, ...below);
       li.append(row);
 
       if (c.capCents != null && !c.retired) {

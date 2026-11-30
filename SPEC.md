@@ -165,3 +165,11 @@ Replaces Year ahead on Overview. Shawn: "I like the bar so that it allows me to 
 5. **The forward view goes.** Overdue bills stay in Due now and the next 30 days in Coming up. A v1.26.1 build (open Year ahead on this month, name the heaviest month's year, count an overdue rarer charge in this month) was built and held, then dropped with it; it was never pushed.
 
 Not in scope: anything forward-looking.
+
+## v1.28 — Ledger shortcut and shorter card rows (LOCKED by Shawn 2026-11-30)
+
+Two asks from phone screenshots. Shawn: "When we want to look at entries, we still have to scroll multiple times to the ledger", and on Cards, "summarize for best use and then if needed we can click in to see more". His picks: 📋, option A, 1A.
+
+1. **The header 🗃️ becomes 📋 and jumps to the Ledger**, from any tab. Categories loses its shortcut ("I don't need this quick entry function anymore") and stays at the foot of Money. The Ledger's filters are left as they are.
+2. **Card rows: name and amount on the top line**, so the amounts line up down the right edge. The earn note and any flag sit under them, the note cut to two lines with "…".
+3. **A tap still opens the card editor**, which shows the full note. No new field and no data change.
