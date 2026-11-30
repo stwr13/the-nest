@@ -1723,3 +1723,50 @@ Snapshot, sample data:
 
 Still to see in real use: whether these bars are what he compares
 against, and the blank months filling in one by one.
+
+## 2026-11-30 (v1.28.0) — 📋 to the Ledger, shorter card rows
+
+Two asks from phone screenshots. Shawn: "When we want to look at
+entries, we still have to scroll multiple times to the ledger", and the
+🗃️ next to the $ led to Categories, which he no longer needs. On Cards,
+some earn notes ran many lines longer than others, so the cap figures
+were hard to scan: "summarize for best use and then if needed we can
+click in to see more".
+
+Shipped:
+
+- **The header 🗃️ is now 📋 and jumps to the Ledger**, from any tab. The
+  Ledger's filters are left as they are. Categories keeps its place at
+  the foot of Money, with no shortcut.
+- **Card rows: name and amount share the top line**, so the amounts line
+  up down the right edge. The note and any flag (bills only, retired,
+  rules need a check) sit under them at full width. The note is cut to
+  two lines with "…".
+- **A tap still opens the card editor**, which has the full note.
+
+Decided on the way: Shawn picked 📋 over 📒 and 🧾, a cut of the existing
+note (A) over a new written "Best for" field (B, which needed a schema
+change and a live load), and the editor as the "see more" (1A) over a
+row that opens in place. He shipped it from a phone-width preview on
+sample data with "Ship it".
+
+The code review at medium found double spacing above the flags, long
+names that could run into the amount on a narrow phone, a row style that
+only won on file order, stale comments about 🗃️, a leftover class name
+from the idea box, and no SPEC entry. All fixed. Left as they are: the
+repeated Ledger lookup, and a screen reader now hearing the amount before
+the note.
+
+Two things he was told before ship: with the Ledger expanded, reaching
+Categories means scrolling past every entry; and anything past line two
+of a note is now only in the editor, so a deciding caveat belongs at the
+front of the note.
+
+Checked in the preview, on sample data: 📋 lands on the Ledger from the
+top of Money and from To-dos; no name overlaps its amount; notes of one
+line stay one line; the editor shows the full note. 142/142 tests. No
+schema or live-data change. Version 1.28.0. Snapshot, sample data:
+`docs/snapshots/2026-11-30-v1.28.0-card-rows-sample-data.png`.
+
+Still to see in real use: whether two lines are enough to pick a card
+by, or whether the "Best for" line (B) earns its place.

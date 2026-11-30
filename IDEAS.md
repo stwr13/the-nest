@@ -12,16 +12,53 @@ captures, all Claire — she is now the module's most demanding user;
 Shawn has logged nothing in-app since 07-26 (he raises things in
 session instead).
 
-## Open decisions — board as of 2026-11-14 (resume here)
+## Open decisions — board as of 2026-11-30 (resume here)
 
-Live app is **v1.27.0**: the daily screens protected (v1.19), Overview in
+Live app is **v1.28.0**: the daily screens protected (v1.19), Overview in
 place of the Recurring tab (v1.20), ten categories instead of eighteen,
 Recurring items editable from Overview (v1.21), the repairs from a full
 review (v1.22), tick boxes in Due now with tighter Running rows (v1.23),
 money in (v1.24), a $ shortcut to it in the header (v1.25), the whole
 ledger loaded, the idea box retired, a bills-only tick on cards and a
-monthly backup inside Supabase (v1.26), and Month by month in place of
-Year ahead (v1.27). Scope and rules are in SPEC.md.
+monthly backup inside Supabase (v1.26), Month by month in place of
+Year ahead (v1.27), and 📋 to the Ledger with shorter card rows (v1.28).
+Scope and rules are in SPEC.md.
+
+**Shipped 2026-11-30, v1.28: 📋 to the Ledger, shorter card rows.** The
+header 🗃️ is now 📋 and jumps to the Ledger; Categories stays at the foot
+of Money with no shortcut ("I don't need this quick entry function
+anymore"). Card rows put the name and amount on one line, with the note
+under them cut to two lines; a tap still opens the editor with the full
+note. Shawn's picks: 📋, option A (cut the existing note) and 1A (the
+editor is the "see more"); shipped with "Ship it". Detail in JOURNEY.md.
+Watch, costing nothing:
+
+- **Are two lines enough to pick a card by?** If not, the declined
+  option B is the next step: a short written "Best for" line per card.
+  It needs a new column and a live load, so it's Opus work.
+- **A caveat past line two** is now only in the editor. Put anything
+  that decides the card at the front of its note.
+
+**Planning 2026-11-26: the Shanghai trip into the ledger (working scope,
+not locked).** Live data only, no code. Source: his Alipay export plus
+the card alerts in Gmail. Decided by Shawn so far: the trip goes into
+the Nest, every entry under Travel, with the bucket and detail as the
+note (for example "Shanghai · Dining out · Sushiro · ¥…"). The existing
+stopgap applies: the S$ figure is the amount, the yuan goes in the note.
+Decided the same day: the S$ amount is an estimate of what the card
+bills (mid-market plus the bank's FX fee), marked "S$ est." in the note;
+one row per payment, with the Meituan rider tips as one row; the whole
+trip, so WeChat Pay and direct card payments from the alerts go in too;
+load now, not after the trip; and a phone PDF of the trip as well.
+Hotel card charges are held out until he confirms they aren't deposits
+(both rooms were prepaid in September). Each card's entries point at
+its existing Nest card. Figures and the SQL with its undo go in a vault
+note, never here. **Run 2026-11-26 on Shawn's "Run it"**, checked by a
+SELECT afterwards; the vault note has the ids and the undo. Still to come:
+a second, smaller load for the last day of the trip and any hotel
+checkout charges. Handed to a fresh session on 2026-11-28; the brief,
+with the pending charges and four open questions, is at the end of the
+vault note. Not run.
 
 **Shipped 2026-11-14, v1.27: Month by month.** Year ahead is gone from
 Overview. In its place, seven bars: the last six full months and this
