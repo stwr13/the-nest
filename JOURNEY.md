@@ -1770,3 +1770,50 @@ schema or live-data change. Version 1.28.0. Snapshot, sample data:
 
 Still to see in real use: whether two lines are enough to pick a card
 by, or whether the "Best for" line (B) earns its place.
+
+## 2026-12-03 (v1.29.0) — a category's entries, and 🧮 to the month
+
+Shawn's ask (2026-11-30): "once I click into the categories here, it
+shows me the ledger with all these categories preset", so a category's
+spend can be checked entry by entry. Locked 2026-12-02 as option B
+("Keen with B"), built in a fresh session on Opus.
+
+Shipped:
+
+- **A tap on a Money category row opens the Ledger on that category and
+  month.** Every entry, no 25-entry cap. A line at the top reads
+  category · month · total · count, with ✕ Show all and ↑ Back. The total
+  sums the listed entries in cents, so it matches the row tapped.
+- **Who goes back to All on the tap**, since Money's figures are the
+  household's. The not-counted Investment & Insurance row is tappable
+  too, and its line says "not counted".
+- **Picking a category by hand clears the month**, back to a plain
+  filter across every month.
+- **🧮 in the header jumps to the top of Money's month card**, on
+  whichever month Money is showing, as $ does.
+
+Found in the preview: Sign out already broke onto two lines at 375px and
+393px in v1.28, and 🧮 made it break at 430px too. The three header
+icons are now 38px wide (from 44px, height unchanged), and Sign out
+stays on one line at 375px with either name. Shawn was told before ship.
+
+Decided without him, told before ship: changing Who while a category is
+open keeps the scope, and the total follows that person's entries.
+
+The code review at medium found two unlikely edges, left as they are:
+two categories sharing a name and icon would merge on Money but scope to
+one; and if categories fail to load, the dropdown shows blank while the
+list and total stay right.
+
+Checked in the preview, on sample data: on a past month the row and the
+line agree to the cent, every listed entry is that month's category, and
+Who resets; a 45-entry month lists all 45 with no "Show all" button;
+✕ Show all brings back the 25-entry cap; ↑ Back lands on the month card;
+the not-counted row and a one-entry row read right. 145/145 tests (three
+new). No schema or live-data change. Version 1.29.0. Shipped with "Ship
+it". Snapshot, sample data:
+`docs/snapshots/2026-12-03-v1.29.0-scoped-ledger-sample-data.png`.
+
+Still to see in real use: whether the line answers "how much went on
+this" without scrolling, and whether the 38px header icons are easy
+enough to hit.

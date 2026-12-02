@@ -173,3 +173,15 @@ Two asks from phone screenshots. Shawn: "When we want to look at entries, we sti
 1. **The header 🗃️ becomes 📋 and jumps to the Ledger**, from any tab. Categories loses its shortcut ("I don't need this quick entry function anymore") and stays at the foot of Money. The Ledger's filters are left as they are.
 2. **Card rows: name and amount on the top line**, so the amounts line up down the right edge. The earn note and any flag sit under them, the note cut to two lines with "…".
 3. **A tap still opens the card editor**, which shows the full note. No new field and no data change.
+
+## v1.29 — A category's entries, and a jump to the month (LOCKED by Shawn 2026-12-02)
+
+Shawn's ask (2026-11-30): "once I click into the categories here, it shows me the ledger with all these categories preset", for checking whether a category has passed a figure he has in mind. Option B, "Keen with B".
+
+1. **Tapping a category row on Money scopes the Ledger to that category and the month being viewed**: every entry, no 25-entry cap, then a glide to the Ledger. A line at the top reads category · month · total · count, with "✕ Show all" (clears the scope) and "↑ Back" (glides back to the month card). The total sums the listed entries in cents (`listedTotal` in `js/ledger-view.js`, Node-tested against Money's row). A past month works the same way.
+2. **Who resets to All on the tap**: Money's figures are the household's. Changing Who afterwards keeps the scope, and the total follows the listed entries.
+3. **The not-counted Investment & Insurance row is tappable too**; its line says "not counted", as the row does. No figure changes.
+4. **Changing the category dropdown by hand clears the month scope**, back to a plain filter across every month.
+5. **A 🧮 header button jumps to the top of Money's month card**, on whichever month Money is showing. The three header icons narrow from 44px to 38px wide so Sign out stays on one line at 375px.
+
+Declined: a hint under Savings ("dont need the hint under savings").

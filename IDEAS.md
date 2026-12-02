@@ -12,17 +12,50 @@ captures, all Claire — she is now the module's most demanding user;
 Shawn has logged nothing in-app since 07-26 (he raises things in
 session instead).
 
-## Open decisions — board as of 2026-11-30 (resume here)
+## Open decisions — board as of 2026-12-03 (resume here)
 
-Live app is **v1.28.0**: the daily screens protected (v1.19), Overview in
+Live app is **v1.29.0**: the daily screens protected (v1.19), Overview in
 place of the Recurring tab (v1.20), ten categories instead of eighteen,
 Recurring items editable from Overview (v1.21), the repairs from a full
 review (v1.22), tick boxes in Due now with tighter Running rows (v1.23),
 money in (v1.24), a $ shortcut to it in the header (v1.25), the whole
 ledger loaded, the idea box retired, a bills-only tick on cards and a
 monthly backup inside Supabase (v1.26), Month by month in place of
-Year ahead (v1.27), and 📋 to the Ledger with shorter card rows (v1.28).
-Scope and rules are in SPEC.md.
+Year ahead (v1.27), 📋 to the Ledger with shorter card rows (v1.28), and
+a category's entries from Money with 🧮 to the month (v1.29).
+Scope and rules are in SPEC.md. No next ship is locked.
+
+**Shipped 2026-12-03, v1.29: tap a category, see its entries; 🧮 to the
+month.** Shawn's ask (2026-11-30): "once I click into the categories
+here, it shows me the ledger with all these categories preset". A tap on
+a Money category row (the not-counted one too) opens the Ledger on that
+category and the month on screen: every entry, no cap, Who back to All,
+and a line reading category · month · total · count with ✕ Show all and
+↑ Back. Picking a category by hand clears the month. 🧮 in the header
+jumps to the top of Money's month card; his pick over 🧾 and 🏷️. Locked
+2026-12-02 ("Keen with B", then "Ok"/"ok" on each point); shipped with
+"Ship it". Detail in JOURNEY.md. Also in the ship, found in the preview:
+the header icons are 38px wide (from 44px) so Sign out stays on one line;
+it already broke at 375px in v1.28. Watch, costing nothing:
+
+- **Does the line answer "how much went on this"** without scrolling?
+- **Are 38px icons easy enough to hit** on the phone? If not, say so;
+  the name pill can give up room instead.
+- **Changing Who while a category is open** keeps the scope (my call,
+  told before ship). Say if it should drop the scope instead.
+
+Declined 2026-12-02: a one-line hint under Savings ("not your bank
+balance"). Shawn: "dont need the hint under savings".
+
+Decided 2026-12-01 on the way, no logic change: Shawn: "As long as it's
+money out, it wouldn't reflect as savings. Savings is a definite delta
+between money in - money out." Savings is a monthly flow, not cash on
+hand (no bank balance; card bills are paid a month later). "Do I have
+the cash" is the bank app's job and is not rebuilt here. Investment &
+Insurance stays in Out. Not all of it comes back (protection premiums
+never do), so a "future savings" figure would need each item marked; that
+stays parked with his reconciliation tag. The offered "Of Out, $X went
+to Investment & Insurance" line is dropped.
 
 **Shipped 2026-11-30, v1.28: 📋 to the Ledger, shorter card rows.** The
 header 🗃️ is now 📋 and jumps to the Ledger; Categories stays at the foot
