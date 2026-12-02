@@ -189,6 +189,27 @@ input[type="date"]::-webkit-date-and-time-value {
 
 .cat-bar-fill { height: 100%; background: var(--green); border-radius: 999px; }
 
+/* v1.29: rows are spans inside a button now, so the bar says block */
+.cat-bar, .cat-bar-fill { display: block; }
+
+/* v1.29: a Money category row is a button that lists its entries. The
+   negative margin gives the press a little room without moving the row. */
+.cat-tap {
+  display: block;
+  width: calc(100% + 0.8rem);
+  margin: -0.2rem -0.4rem;
+  padding: 0.2rem 0.4rem;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cat-tap:active { background: var(--green-soft); }
+
 /* excluded-from-totals categories (e.g. Blessing): visible, not summed */
 .cat-excluded .cat-row { font-weight: 500; color: var(--ink-soft); }
 .cat-excluded .cat-row > span:last-child { color: var(--ink-soft); }
@@ -411,6 +432,25 @@ select:focus {
 /* ── day grouping + filters (v1.1 piece 3) ── */
 .ledger-filter { margin: 0 0 0.5rem; }
 .ledger-category { margin: 0 0 0.75rem; }
+
+/* ── v1.29: the scope line over a ledger opened from a Money row ── */
+.ledger-scope {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.75rem;
+  background: var(--green-soft);
+  border-radius: 12px;
+}
+.ledger-scope[hidden] { display: none; }
+.ledger-scope-text {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ledger-scope-text strong { color: var(--green-deep); }
+.ledger-scope-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.ledger-scope-actions .btn { background: #fff; }
 .ledger li.day-header {
   display: flex;
   justify-content: flex-start; /* the base .ledger li space-between must not split date from total */
@@ -491,8 +531,15 @@ select:focus {
   100% { background: transparent; }
 }
 
-/* ── header jump button (📋 to the Ledger since v1.28) ── */
-.header-jump { min-width: 44px; padding: 0.35rem 0.6rem; }
+/* ── header jump buttons (📋 to the Ledger since v1.28, 🧮 to the month
+   since v1.29) ── */
+/* v1.29: three icons, the name and Sign out share one row. At 44px each,
+   Sign out broke onto two lines (it already did at 375px and 393px in
+   v1.28). 38px wide, still 36px tall, keeps it on one line at 375px. */
+.header-jump { min-width: 38px; padding: 0.35rem 0.4rem; }
+.whoami { gap: 0.35rem; }
+.whoami .user-pill { padding: 0.25rem 0.6rem; }
+#sign-out { padding: 0.5rem 0.7rem; white-space: nowrap; }
 
 /* ── tab bar (v1.2 ship 1) ── */
 /* room for the fixed bar + iOS home-indicator inset */
@@ -1429,8 +1476,8 @@ button.inflow-row { cursor: pointer; }
 /* ── v1.25: the $ shortcut ── */
 /* filled green so it stands out from the pale 📋 and the pills */
 .money-jump {
-  min-width: 44px;
-  padding: 0.35rem 0.6rem;
+  min-width: 38px; /* v1.29: was 44px, see the header jump buttons */
+  padding: 0.35rem 0.4rem;
   font-weight: 800;
   font-size: 1.1rem;
   color: #fff;

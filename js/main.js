@@ -1,7 +1,7 @@
 import { supabase } from "./supabase.js";
 import { displayNameFor } from "./identity.js";
 import { summarize, categoryLabel, monthKey } from "./dashboard-math.js";
-import { ledgerView, dayTotal, recentDayTotals, capGroups } from "./ledger-view.js";
+import { ledgerView, dayTotal, recentDayTotals, capGroups, listedTotal } from "./ledger-view.js";
 import {
   nextDue,
   dueItems,
@@ -174,7 +174,12 @@ let inflowsCache = [];
 let dashDate = startOfMonth(new Date()); // which month the dashboard shows
 let ledgerFilter = "all";
 let ledgerCategory = "all";
+// v1.29: "YYYY-MM" while a tap on a Money category row scopes the ledger
+// to that category and month; null otherwise. The scope lifts the cap.
+let ledgerMonth = null;
 const ledgerCategorySelect = document.getElementById("ledger-category");
+const ledgerScope = document.getElementById("ledger-scope");
+const ledgerScopeText = document.getElementById("ledger-scope-text");
 const amountPreview = document.getElementById("amount-preview");
 
 // ── auth ──────────────────────────────────────────────────────────────
@@ -333,7 +338,8 @@ function loadErrorMessage(error) {
 }
 
 function renderLedger(expenses) {
-  const groups = ledgerView(expenses, ledgerFilter, ledgerCategory);
+  const groups = ledgerView(expenses, ledgerFilter, ledgerCategory, ledgerMonth);
+  renderLedgerScope(groups);
   if (groups.length === 0) {
     showLedgerStatus(
       expenses.length === 0
@@ -344,7 +350,10 @@ function renderLedger(expenses) {
     return;
   }
   showLedgerStatus(null);
-  const { shown, hiddenEntries } = capGroups(groups, ledgerExpanded ? null : LEDGER_CAP);
+  // a scoped list shows every entry: its total sums them all, and a total
+  // over rows that aren't on screen can't be checked against them
+  const limit = ledgerExpanded || ledgerMonth !== null ? null : LEDGER_CAP;
+  const { shown, hiddenEntries } = capGroups(groups, limit);
   // textContent throughout: notes are user input and must never be
   // interpreted as HTML
   ledgerList.replaceChildren(
@@ -362,7 +371,9 @@ function renderLedger(expenses) {
 // The expand control only appears when something is actually hidden —
 // a "show all" on a list that already shows all is a lie about length.
 function renderLedgerMore(hiddenEntries) {
-  if (hiddenEntries > 0) {
+  if (ledgerMonth !== null) {
+    ledgerMore.hidden = true; // nothing is hidden, and "Show all" is the scope line's
+  } else if (hiddenEntries > 0) {
     ledgerMore.hidden = false;
     ledgerMore.textContent = `Show all — ${hiddenEntries} more ${hiddenEntries === 1 ? "entry" : "entries"}`;
   } else if (ledgerExpanded) {
@@ -421,7 +432,49 @@ document.getElementById("ledger-filter").addEventListener("change", (event) => {
 
 ledgerCategorySelect.addEventListener("change", () => {
   ledgerCategory = ledgerCategorySelect.value;
+  ledgerMonth = null; // v1.29: a hand pick is a plain filter, every month
   renderLedger(expensesCache);
+});
+
+// v1.29: the line over a scoped ledger. It reads category · month ·
+// total · count, the total summing exactly the rows listed below it.
+function renderLedgerScope(groups) {
+  ledgerScope.hidden = ledgerMonth === null;
+  if (ledgerMonth === null) return;
+  const category = categoriesCache.find((c) => String(c.id) === ledgerCategory);
+  const month = isoToDate(`${ledgerMonth}-01`);
+  const { cents, count } = listedTotal(groups);
+  const name = document.createElement("strong");
+  name.textContent = `${category ? categoryLabel(category) : "Category"} · ${monthFmt.format(month)} ${month.getFullYear()}`;
+  const notCounted = category?.excluded_from_totals ? " · not counted" : "";
+  ledgerScopeText.replaceChildren(
+    name,
+    ` · ${sgd.format(cents / 100)}${notCounted} · ${count} ${count === 1 ? "entry" : "entries"}`,
+  );
+}
+
+// v1.29: a tap on a Money category row lists that row's entries. Who
+// goes back to All, since Money's figures are the household's.
+function scopeLedgerTo(categoryId) {
+  ledgerMonth = monthKey(dashDate);
+  ledgerCategory = String(categoryId);
+  ledgerCategorySelect.value = ledgerCategory;
+  ledgerFilter = "all";
+  document.querySelector('#ledger-filter input[value="all"]').checked = true;
+  renderLedger(expensesCache);
+  glideTo(document.querySelector(".ledger-card"));
+}
+
+document.getElementById("ledger-scope-clear").addEventListener("click", () => {
+  ledgerMonth = null;
+  ledgerCategory = "all";
+  ledgerCategorySelect.value = "all";
+  ledgerExpanded = false;
+  renderLedger(expensesCache);
+});
+
+document.getElementById("ledger-scope-back").addEventListener("click", () => {
+  glideTo(document.querySelector(".dash-card"));
 });
 
 function renderEntry(expense) {
@@ -520,11 +573,20 @@ function renderDashboard(expenses) {
   const maxCents = rows[0]?.[1] ?? 1;
   const excludedRows = [...excluded.entries()].sort((a, b) => b[1] - a[1]);
   const prevLabel = monthShortFmt.format(shiftMonth(dashDate, -1));
+  // v1.29: rows are keyed by label; the month's own entries say which
+  // category each one stands for, so a tap can scope the ledger to it
+  const viewedKey = monthKey(dashDate);
+  const idByLabel = new Map();
+  for (const expense of expenses) {
+    if (expense.date.slice(0, 7) !== viewedKey) continue;
+    const label = categoryLabel(expense.categories);
+    if (!idByLabel.has(label)) idByLabel.set(label, expense.category_id);
+  }
   dashCats.replaceChildren(
     ...rows.map(([label, cents]) =>
-      categoryRow(label, cents, maxCents, prevByCategory.get(label), prevLabel),
+      categoryRow(label, cents, maxCents, prevByCategory.get(label), prevLabel, idByLabel.get(label)),
     ),
-    ...excludedRows.map(([label, cents]) => excludedCategoryRow(label, cents)),
+    ...excludedRows.map(([label, cents]) => excludedCategoryRow(label, cents, idByLabel.get(label))),
   );
   renderFlow();
 }
@@ -576,18 +638,36 @@ function showMonth(date) {
 dashPrev.addEventListener("click", () => showMonth(shiftMonth(dashDate, -1)));
 dashNext.addEventListener("click", () => showMonth(shiftMonth(dashDate, 1)));
 
-// Blessing-style categories: shown for visibility, kept out of the sums
-function excludedCategoryRow(label, cents) {
+// v1.29: a Money category row is a button that lists its entries in the
+// ledger. Without a category id (an entry with none) it stays plain.
+// Spans throughout: a button may only hold phrasing content.
+function categoryTap(categoryId, ...children) {
+  if (categoryId == null) {
+    const plain = document.createElement("div");
+    plain.append(...children);
+    return plain;
+  }
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "cat-tap";
+  button.append(...children);
+  button.addEventListener("click", () => scopeLedgerTo(categoryId));
+  return button;
+}
+
+// Blessing-style categories: shown for visibility, kept out of the sums.
+// Tappable too (v1.29): the list shows what went into the figure.
+function excludedCategoryRow(label, cents, categoryId) {
   const li = document.createElement("li");
   li.className = "cat-excluded";
-  const row = document.createElement("div");
+  const row = document.createElement("span");
   row.className = "cat-row";
   const name = document.createElement("span");
   name.textContent = label;
   const value = document.createElement("span");
   value.textContent = `${sgd.format(cents / 100)} · not counted`;
   row.append(name, value);
-  li.append(row);
+  li.append(categoryTap(categoryId, row));
   return li;
 }
 
@@ -597,10 +677,10 @@ function excludedCategoryRow(label, cents) {
 // keeps category_id + date), only the delta was missing. Shown only
 // where last month actually has that category: a delta against nothing
 // is not a 100% rise, it's a category that didn't exist yet.
-function categoryRow(labelText, cents, maxCents, prevCents, prevLabel) {
+function categoryRow(labelText, cents, maxCents, prevCents, prevLabel, categoryId) {
   const li = document.createElement("li");
 
-  const row = document.createElement("div");
+  const row = document.createElement("span");
   row.className = "cat-row";
   const label = document.createElement("span");
   label.textContent = labelText;
@@ -629,14 +709,14 @@ function categoryRow(labelText, cents, maxCents, prevCents, prevLabel) {
 
   row.append(label, values);
 
-  const bar = document.createElement("div");
+  const bar = document.createElement("span");
   bar.className = "cat-bar";
-  const fill = document.createElement("div");
+  const fill = document.createElement("span");
   fill.className = "cat-bar-fill";
   fill.style.width = `${Math.max(4, Math.round((cents / maxCents) * 100))}%`;
   bar.append(fill);
 
-  li.append(row, bar);
+  li.append(categoryTap(categoryId, row, bar));
   return li;
 }
 
@@ -934,6 +1014,7 @@ function renderCategoryOptions() {
     ledgerCategorySelect.value = ledgerCategory;
   } else {
     ledgerCategory = "all"; // the filtered category was deleted
+    ledgerMonth = null; // and with it any scope built on it
     renderLedger(expensesCache);
   }
 
@@ -1015,6 +1096,14 @@ function glideTo(element) {
 document.getElementById("ledger-jump").addEventListener("click", () => {
   showTab("money"); // the ledger lives in the Money panel
   glideTo(document.querySelector(".ledger-card"));
+});
+
+// v1.29: 🧮 to the top of Money's month card: the total, the three boxes
+// and the category bars. Shawn: "The new icon is for the spend this
+// month". It lands on whichever month Money is showing, as $ does.
+document.getElementById("month-jump").addEventListener("click", () => {
+  showTab("money");
+  glideTo(document.querySelector(".dash-card"));
 });
 
 function openCategoryDialog(category) {
@@ -1599,6 +1688,7 @@ document.getElementById("saved-jump").addEventListener("click", () => {
     // can land; a jump that arrives nowhere reads as a lost entry
     ledgerFilter = "all";
     ledgerCategory = "all";
+    ledgerMonth = null; // v1.29: a month scope can hide it too
     document.querySelector('#ledger-filter input[value="all"]').checked = true;
     ledgerCategorySelect.value = "all";
     renderLedger(expensesCache);

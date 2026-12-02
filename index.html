@@ -42,6 +42,8 @@
       <div class="whoami">
         <button id="ledger-jump" class="btn btn-ghost btn-small header-jump"
                 aria-label="Go to the ledger">📋</button>
+        <button id="month-jump" class="btn btn-ghost btn-small header-jump"
+                aria-label="Go to this month's spending">🧮</button>
         <button id="money-jump" class="btn btn-small money-jump"
                 aria-label="Money in and savings this month">$</button>
         <span id="user-name" class="user-pill"></span>
@@ -203,6 +205,14 @@
       <div class="card-head">
         <h2 class="card-title">Ledger</h2>
         <button id="export-csv" class="btn btn-ghost btn-small">Export CSV</button>
+      </div>
+      <!-- v1.29: shown while a Money category tap scopes the ledger -->
+      <div id="ledger-scope" class="ledger-scope" hidden>
+        <p id="ledger-scope-text" class="ledger-scope-text"></p>
+        <div class="ledger-scope-actions">
+          <button type="button" id="ledger-scope-clear" class="btn btn-ghost btn-small">✕ Show all</button>
+          <button type="button" id="ledger-scope-back" class="btn btn-ghost btn-small">↑ Back</button>
+        </div>
       </div>
       <div id="ledger-filter" class="segment ledger-filter" role="radiogroup" aria-label="Filter by who paid">
         <label><input type="radio" name="ledger_filter" value="all" checked /><span>All</span></label>

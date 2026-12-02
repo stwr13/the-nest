@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ledgerView, dayTotal, recentDayTotals, capGroups } from "../js/ledger-view.js";
+import { ledgerView, dayTotal, recentDayTotals, capGroups, listedTotal } from "../js/ledger-view.js";
+import { summarize, categoryLabel } from "../js/dashboard-math.js";
 
 const e = (id, date, paid_by, category_id = 1) => ({ id, date, paid_by, category_id });
 const expenses = [
@@ -50,6 +51,66 @@ test("category filter works alone and combined with person", () => {
       ["2026-07-26", [1]],
     ],
   );
+});
+
+// v1.29: a Money category tap scopes the ledger to one category and one
+// month. Sample data only — the repo is public.
+const food = { name: "Food", icon: "🍜", excluded_from_totals: false };
+const transport = { name: "Transport", icon: "🚌", excluded_from_totals: false };
+const insure = { name: "Investment & Insurance", icon: "🛡️", excluded_from_totals: true };
+const x = (id, date, paid_by, category_id, amount, categories) => ({
+  id, date, paid_by, category_id, amount, categories,
+});
+const months = [
+  x(9, "2026-11-30", "Claire", 1, "84.20", food),
+  x(8, "2026-11-30", "Shawn", 2, "3.10", transport),
+  x(7, "2026-11-12", "Shawn", 1, "9.90", food),
+  x(6, "2026-11-03", "Shawn", 3, "120.00", insure),
+  x(5, "2026-11-01", "Claire", 1, "0.10", food),
+  x(4, "2026-10-31", "Shawn", 1, "40.00", food),
+  x(3, "2026-10-02", "Claire", 3, "120.00", insure),
+  x(2, "2026-12-01", "Claire", 1, "15.00", food),
+];
+
+test("month scope keeps only that month's entries of the category", () => {
+  assert.deepEqual(
+    ledgerView(months, "all", "1", "2026-11").map((g) => [g.date, g.items.map((i) => i.id)]),
+    [
+      ["2026-11-30", [9]],
+      ["2026-11-12", [7]],
+      ["2026-11-01", [5]],
+    ],
+    "the month's edges hold: 31 Oct and 1 Dec stay out",
+  );
+  // no month means the whole ledger, as before v1.29
+  assert.equal(ledgerView(months, "all", "1").flatMap((g) => g.items).length, 5);
+  // a person still narrows inside the scope
+  assert.deepEqual(
+    ledgerView(months, "Claire", "1", "2026-11").flatMap((g) => g.items.map((i) => i.id)),
+    [9, 5],
+  );
+});
+
+test("the scope line's total matches the Money row that was tapped", () => {
+  const november = new Date(2026, 10, 1);
+  const { byCategory, excluded } = summarize(months, november);
+
+  // a counted row: the bar's figure, to the cent (84.20 + 9.90 + 0.10
+  // drifts as floats; cents don't)
+  const foodTotal = listedTotal(ledgerView(months, "all", "1", "2026-11"));
+  assert.equal(foodTotal.cents, byCategory.get(categoryLabel(food)));
+  assert.equal(foodTotal.cents, 9420);
+  assert.equal(foodTotal.count, 3);
+
+  // the not-counted row lists and sums its entries the same way
+  const insureTotal = listedTotal(ledgerView(months, "all", "3", "2026-11"));
+  assert.equal(insureTotal.cents, excluded.get(categoryLabel(insure)));
+  assert.equal(insureTotal.count, 1);
+});
+
+test("listedTotal is zero for an empty list", () => {
+  assert.deepEqual(listedTotal([]), { cents: 0, count: 0 });
+  assert.deepEqual(listedTotal(ledgerView(months, "Nobody", "1", "2026-11")), { cents: 0, count: 0 });
 });
 
 test("empty input yields no groups", () => {

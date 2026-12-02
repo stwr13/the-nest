@@ -1,12 +1,16 @@
 // Pure ledger presentation logic (v1.1 piece 3): person filter + day
 // grouping, extracted for Node tests. Expenses arrive newest-first
 // (the fetch order); groups preserve that order.
-
-export function ledgerView(expenses, person = "all", categoryId = "all") {
+//
+// v1.29: `month` ("YYYY-MM") narrows to one month. Only a tap on a Money
+// category row sets it, so the ledger can list that row's entries
+// (Shawn: "it shows me the ledger with all these categories preset").
+export function ledgerView(expenses, person = "all", categoryId = "all", month = null) {
   const filtered = expenses.filter(
     (e) =>
       (person === "all" || e.paid_by === person) &&
-      (categoryId === "all" || e.category_id === Number(categoryId)),
+      (categoryId === "all" || e.category_id === Number(categoryId)) &&
+      (month === null || e.date.slice(0, 7) === month),
   );
   const groups = [];
   for (const expense of filtered) {
@@ -46,6 +50,23 @@ export function recentDayTotals(groups, anchorDate, days = 2) {
     out.push({ date: iso, total: byDate.get(iso) ?? 0 });
   }
   return out;
+}
+
+// v1.29: the scope line's total and count. Every listed entry counts,
+// excluded from totals or not, unlike dayTotal: a tap on the not-counted
+// Investment & Insurance row lists its entries, and the line must show
+// the same sum that row did. Integer cents, the way Money's bars add up,
+// so the line matches the row to the cent.
+export function listedTotal(groups) {
+  let cents = 0;
+  let count = 0;
+  for (const group of groups) {
+    for (const e of group.items) {
+      cents += Math.round(Number(e.amount) * 100);
+      count += 1;
+    }
+  }
+  return { cents, count };
 }
 
 // Ledger length cap (v1.13.0 — Claire, twice since July: the whole
