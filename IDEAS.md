@@ -12,7 +12,7 @@ captures, all Claire — she is now the module's most demanding user;
 Shawn has logged nothing in-app since 07-26 (he raises things in
 session instead).
 
-## Open decisions — board as of 2026-12-03 (resume here)
+## Open decisions — board as of 2026-12-05 (resume here)
 
 Live app is **v1.29.0**: the daily screens protected (v1.19), Overview in
 place of the Recurring tab (v1.20), ten categories instead of eighteen,
@@ -31,7 +31,11 @@ another). **Release 1 shipped and live 2026-12-04** (JOURNEY entry):
 the UOB reader fills `pending_charges`; the app is unchanged and
 hand-logging carries on. **Next: the five-day check, due about 9 Dec**
 (every UOB alert in Gmail against the table, queries in
-docs/bank-alerts.md), then release 2 in a fresh session. For release 2:
+docs/bank-alerts.md). The reader changed on 5 Dec (the under-a-dollar
+fix), so the check covers that version. **No changes until the check is
+done. Then one small update with the security review's three fixes**
+(decided 2026-12-05, see "Security review of release 1" below), then
+release 2 in a fresh session. For release 2:
 the rows from before it goes live are check rows, already logged by
 hand, so the pile must not show them as new; the card map (last four →
 card row, with the split-card defaults) has to live in the database,
@@ -179,6 +183,47 @@ release 1 goes live:
 4. **The other banks, one at a time, DBS first,** with the reminder
    Shawn asked for: check that they work, so he can stop hand-logging
    most things.
+
+**Security review of release 1, 2026-12-05.** A read-only review in its
+own session covered commits `cd49a16`..`f111f87`. It left out `d28de2a`,
+which only records v1.29.0. Nothing blocks release 2. The live checks
+were also read-only, run with Shawn's OK, and all came back clean:
+- Sign-ups are off, and so are anonymous sign-ins.
+- `pending_charges` has the rules the migration sets: the household
+  reads, the function only adds, and everyone else gets nothing.
+- The function's JWT check is off on purpose, because its secret does
+  that job.
+- The deployed function matches `main`.
+- The Gmail reader script is private to Shawn.
+
+Decided by Shawn: "no changes during the five-day check; after 9 Dec
+and before release 2, ship the review's three fixes as one small
+update." The three fixes:
+1. **Pin the function's library** (low). `bank-alerts/index.ts` imports
+   `npm:@supabase/supabase-js@2`, which can move to a newer version on
+   every redeploy, and the function holds the full-rights key.
+   - Pin an exact version, or replace the library with two plain `fetch`
+     calls. Which one is open until that session.
+   - `send-reminders/index.ts` has the same import, so fix it there too.
+   - Reword the migration's claim to "the alerts secret can only add
+     rows".
+2. **One bad alert jams the reader** (low). The insert is all-or-nothing,
+   so a row the database refuses blocks every later alert.
+   - Cut merchant and bank-line text by whole characters. Today an emoji
+     at the cut can be split in half.
+   - When a batch fails, retry row by row and report only the bad rows.
+3. **Rejected alerts make no noise** (info). `gmail-reader.gs` logs a
+   reject and moves on, so a change in UOB's format would leave the pile
+   empty without anyone knowing.
+   - After saving progress, fail the run when anything was rejected, so
+     Google emails Shawn.
+
+The review also set three rules for release 2:
+- Show alert text as plain text, never HTML. This is already noted above.
+- Treat an alert's amount as its own currency, so a foreign charge is
+  never logged as S$.
+- Keep the function add-only, with no update or delete rights for
+  `service_role`.
 
 November check, read-only, all alerts against the Nest (2026-12-03):
 about four in five card and PayNow alerts had a Nest entry. The gaps
