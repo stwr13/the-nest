@@ -16,7 +16,7 @@
 // Secrets (Dashboard → Edge Functions → Secrets):
 //   NEST_ALERTS_SECRET: a long random string. The same value goes in the
 //                       Apps Script's Script Properties, same name.
-// (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are injected automatically.)
+// (SUPABASE_URL and SUPABASE_SECRET_KEYS are injected automatically.)
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parseAlert } from "./parse.js";
@@ -35,6 +35,20 @@ function sameSecret(given: string, expected: string): boolean {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   return diff === 0;
+}
+
+// The project's server-side secret key. This project uses the newer
+// sb_secret_ keys (SUPABASE_SECRET_KEYS, a JSON dictionary); the legacy
+// service-role key is the fallback. Either acts as service_role.
+function serverKey(): string {
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    const key = keys.default ?? Object.values(keys)[0];
+    if (typeof key === "string" && key) return key;
+  } catch {
+    // not set or not JSON: use the legacy key
+  }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 }
 
 // fail loudly: the reader sees a 500, keeps its place and retries, and
@@ -79,10 +93,9 @@ Deno.serve(async (req) => {
   if (rows.size > 0) {
     // service role: the key never leaves Supabase. The table lets this
     // role add and read only.
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, serverKey(), {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     // an email already in the pile is left as it is. A plain insert of the
     // new ones only: the role may add rows but never update them.
     const { data: have, error: readError } = await supabase
