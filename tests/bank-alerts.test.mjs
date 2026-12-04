@@ -65,6 +65,17 @@ test("a reversal keeps its time; a refund names the shop before the card", () =>
   );
 });
 
+test("amounts under 1 dollar have no leading 0 in UOB's wording", () => {
+  // found live 2026-12-05: "SGD .80" landed as unread
+  const c = readUob(bankLine(CHARGE.replace("SGD 12.30", "SGD .80")));
+  assert.equal(c.kind, "charge");
+  assert.equal(c.amount, 0.8);
+  const r = readUob(bankLine(REVERSAL.replace("40.00 SGD", ".50 SGD")));
+  assert.equal(r.kind, "reversal");
+  assert.equal(r.amount, 0.5);
+  assert.equal(readUob(bankLine(CHARGE.replace("SGD 12.30", "SGD .00"))), null); // zero is still unread
+});
+
 test("a GIRO debit from a bank account is skipped, not piled", () => {
   assert.deepEqual(parseAlert(alert(GIRO, { subject: "UOB Transaction Alert" })), { skip: "bank-account debit, not a card" });
 });

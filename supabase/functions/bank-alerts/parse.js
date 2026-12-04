@@ -92,7 +92,7 @@ const UOB = [
     // "A transaction of SGD 12.30 was made with your UOB Card ending 1234
     //  on 03/12/26 at SOME SHOP. If unauthorised, call 24/7 Fraud Hotline now"
     // The first charge on a new card starts "The 1st transaction of".
-    re: /(?:A|The 1st) transaction of ([A-Z]{3}) ?([\d,]+\.\d{2}) was made with your UOB Card ending (\d{4}) on (\d{2})\/(\d{2})\/(\d{2}) at (.+?)\.? If unauthorised/i,
+    re: /(?:A|The 1st) transaction of ([A-Z]{3}) ?([\d,]*\.\d{2}) was made with your UOB Card ending (\d{4}) on (\d{2})\/(\d{2})\/(\d{2}) at (.+?)\.? If unauthorised/i,
     read: (m) => ({
       kind: "charge", currency: m[1], amount: m[2], card_last4: m[3],
       txn_date: toDate(m[6], m[5], m[4]), txn_time: null, merchant: m[7],
@@ -101,7 +101,7 @@ const UOB = [
   {
     // "Your accumulated transit transactions of SGD 8.40 has been billed to
     //  your UOB card ending 1234 on 21/07/26." No shop: it's bus/MRT fares.
-    re: /Your accumulated transit transactions of ([A-Z]{3}) ?([\d,]+\.\d{2}) has been billed to your UOB card ending (\d{4}) on (\d{2})\/(\d{2})\/(\d{2})/i,
+    re: /Your accumulated transit transactions of ([A-Z]{3}) ?([\d,]*\.\d{2}) has been billed to your UOB card ending (\d{4}) on (\d{2})\/(\d{2})\/(\d{2})/i,
     read: (m) => ({
       kind: "charge", currency: m[1], amount: m[2], card_last4: m[3],
       txn_date: toDate(m[6], m[5], m[4]), txn_time: null, merchant: "Bus/MRT",
@@ -110,7 +110,7 @@ const UOB = [
   {
     // "A transaction of 40.00 SGD made with your UOB card ending 1234 on
     //  30 Nov 26, 6:45PM at SOME SHOP has been reversed."
-    re: /A transaction of ([\d,]+\.\d{2}) ([A-Z]{3}) made with your UOB card ending (\d{4}) on (\d{1,2}) ([A-Za-z]{3}) (\d{2}), (\d{1,2}):(\d{2}) ?(AM|PM) at (.+?) has been reversed/i,
+    re: /A transaction of ([\d,]*\.\d{2}) ([A-Z]{3}) made with your UOB card ending (\d{4}) on (\d{1,2}) ([A-Za-z]{3}) (\d{2}), (\d{1,2}):(\d{2}) ?(AM|PM) at (.+?) has been reversed/i,
     read: (m) => ({
       kind: "reversal", currency: m[2], amount: m[1], card_last4: m[3],
       txn_date: toDate(m[6], MONTHS[m[5].toLowerCase()], m[4]),
@@ -120,7 +120,7 @@ const UOB = [
   {
     // "A refund of CNY20.00 from SOME SHOP has been made to your UOB card
     //  ending 1234 on 23 Nov 2026. The refund will be posted in your next statement."
-    re: /A refund of ([A-Z]{3}) ?([\d,]+\.\d{2}) from (.+?) has been made to your UOB card ending (\d{4}) on (\d{1,2}) ([A-Za-z]{3}) (\d{4})/i,
+    re: /A refund of ([A-Z]{3}) ?([\d,]*\.\d{2}) from (.+?) has been made to your UOB card ending (\d{4}) on (\d{1,2}) ([A-Za-z]{3}) (\d{4})/i,
     read: (m) => ({
       kind: "refund", currency: m[1], amount: m[2], card_last4: m[4],
       txn_date: toDate(m[7], MONTHS[m[6].toLowerCase()], m[5]), txn_time: null, merchant: m[3],
