@@ -25,6 +25,166 @@ Year ahead (v1.27), 📋 to the Ledger with shorter card rows (v1.28), and
 a category's entries from Money with 🧮 to the month (v1.29).
 Scope and rules are in SPEC.md. No next ship is locked.
 
+**LOCKED 2026-12-04: bank alerts into a pile to confirm.** Shawn:
+"Okay, let's lock it in." Opus for all four releases (he didn't pick
+another). Next: release 1 in a fresh session. Planning began
+2026-12-03. Shawn reopened zero-touch capture (declined
+2026-09-19, item 3 below): "why not just read the transactions for
+every SMS that comes in?", starting with UOB, then "have a phone
+notification pop up for me to approve and confirm". Found on the way,
+read-only:
+
+- The Mini cannot read Messages today; macOS refuses the session (it
+  would need Full Disk Access). UOB already emails the same alert to
+  Shawn's Gmail for every card charge: amount, last four digits, date,
+  merchant. Reversals, refunds, PayNow and GIRO debits come too. DBS
+  emails card alerts as well.
+- Against the 11 Nov backup, 2–10 Nov: every UOB-card entry in the Nest
+  had an alert, and about two in five UOB alerts had no Nest entry
+  (mostly transit and small charges, plus a real GrabFood order and a
+  clinic bill logged at a placeholder amount). UOB cards were about a
+  third of logged entries in that window; PayNow and DBS are most of
+  the rest.
+- Cancelled charges: UOB sends "Your transaction has been reversed"
+  with card, amount, merchant and time. Seen: EV-charger holds reversed
+  the same day, and a wrong charge reversed within a minute and charged
+  again at the right amount. No Grab reversal in four months, and a
+  Grab alert carries the booking code printed on the Grab e-receipt.
+- Every other card bank emails alerts too, each in its own fixed
+  format with card, amount and merchant: DBS, OCBC, HSBC and Citi.
+  HSBC alerts from S$1 since Shawn set that on 7 Nov; OCBC sent one
+  alert since October, so it alerted only above a threshold, until
+  Shawn lowered it to the minimum on 4 Dec. DBS
+  also emails PayNow payments from Shawn's POSB account, with the
+  payee: in 1–10 Nov, 4 of his 7 PayNow entries had one (one entry was
+  two payments added together). None of Claire's PayNow entries did.
+- Card map: Shawn named nine cards across four banks on 2026-12-03.
+  The last-four list is kept in the vault, not here. The one unnamed
+  UOB card is the old Lady's Solitaire, retired: "i dont use that card
+  anymore", used by accident in late November. Two cards are split in
+  two on the Nest (Visa Signature
+  local/overseas, PPV mobile tap/online), so the alert alone can't pick
+  between the halves.
+
+Decided by Shawn so far:
+
+- **Who logged it doesn't matter:** "It doesn't matter whether I log it
+  in or Claire logs it in." Working rule: paid by = whoever confirms,
+  and either of them can clear the pile. Paid by only drives the
+  Ledger's Who filter and the "paid by" line, no totals.
+- **Category is a best guess from the merchant, held for approval:**
+  "Put it as pending approval so we can go in, change the category or
+  keep it, and add in some notes."
+- **Raised by Shawn:** a hold that is later released (a Grab booked and
+  not taken) must not end up counted as spending.
+- **Paying for others stays by hand:** "This idea is actually very
+  sound." For a group meal or paying for someone, he logs only their
+  share: "log the exact amount, like if we go out for a group dinner,
+  the exact amount that is charged to Claire and myself." So the pile
+  must let a charge be confirmed at a smaller amount than the alert.
+
+Answered by Shawn 2026-12-04 (locked the same day):
+
+- **Source: Gmail alerts**, not SMS on the Mini.
+- **The reader runs in Shawn's Google account**, not on the Mini.
+- **UOB goes first:** "UOB, but take note and remind me to see if the
+  rest works so i can ignore manual logging for majority of things".
+  Citi joins "with other banks". Next step once UOB is live: check
+  DBS, HSBC, OCBC and Citi alerts against the Nest, then remind Shawn
+  so he can stop hand-logging most things.
+- **Bus/MRT goes in.**
+- **Split-card defaults agreed:** Visa Signature in SGD to Tap/Petrol,
+  foreign currency to Overseas; PPV to Mobile tap. Switchable when
+  confirming.
+- **A one-cent entry means claimed back:** the clinic entry "was a
+  claim back". The pile needs a way to confirm a charge as claimed
+  back.
+- The unexplained EV-charger hold (14 Nov, no reversal email): "it
+  should have. might have been missed out, or i used another card one
+  of those days." Unverified; check it against the Citi statement when
+  Citi joins.
+
+- **Hand-logging stops for a bank once it is in the pile** ("4 agree
+  with you"), with a warning in the app if no alert has arrived for
+  two days. In November every UOB entry in the Nest had an alert, and
+  the alerts caught about twenty UOB charges nobody logged.
+- **Nothing is ever logged automatically, not even for a familiar
+  merchant:** "it shouldnt auto log, because if i go to 7-eleven its
+  coffee, but at times its something else that the category needs to
+  be confirmed. it should sit in a review pile for us to approve/edit
+  or delete."
+
+- **The pile stays on the Money tab, no separate tab:** "Actually, now
+  that I think about it, we don't need a separate tab." The habit he
+  wants: "pay for something, it gets logged into Nest, and then we go
+  in, look at the details, and approve to clear it." It folds to one
+  line like Due now, so ten in a day doesn't push the log form down.
+- **Approve with ticks:** "I agree we should have individual ticks to
+  approve." Proposed: rows start unticked, so each approval is a
+  deliberate tick (Due now starts ticked; this differs on purpose).
+
+Proposed for Edit on a pending row (mockup shown 2026-12-04): it fills
+the Log-an-expense form with the alert's details under a "Review a
+charge" title, with the bank's own line on top, and glides down to it
+with the hand-rolled glide (iOS ignores smooth scrollIntoView, which
+the ledger's own Edit uses). Every field stays editable, the note
+included, prefilled with the shop's name. Approve saves it and glides
+back to the pile.
+
+- **What he actually wants is a pop-up from the app, not an email:**
+  "in an ideal world, I want the app to pop up a notification on the
+  phone to say: 'This has been logged, pending your approval.'" The
+  email was a stand-in: without a nudge, after tapping the card "I
+  would need to go inside a ledger to check whether it's correct or
+  not." Decided: "Yes, pop-ups on both phones from Nest instead of
+  emails." Web Push from the Nest (the Ship 2 notifications platform
+  planned in July, item below); tapping it opens the pile. Telegram
+  stays declined. The Nest won't appear in iPhone Settings >
+  Notifications until the app asks for permission (Shawn looked on
+  2026-12-04 and it isn't there yet, as expected).
+
+Release split, locked 2026-12-04 (Opus-class: new table, new Edge
+Function, live data). Timing told to Shawn: the reader checks about
+five days of real charges, so UOB hand-logging ends about a week after
+release 1 goes live:
+1. **The reader, no app change:** a pending-charges table, an Edge
+   Function that only adds to it, and a Google Apps Script in Shawn's
+   account that reads UOB alerts (reversals included). It runs quietly
+   for a few days and is checked against his Gmail; hand-logging goes
+   on meanwhile. Needs Shawn for the Google sign-in and the Supabase
+   dashboard steps (or Chrome connected).
+2. **The review pile in the app:** the mockup's screens. UOB
+   hand-logging stops from here.
+
+   Reminders Shawn asked for ("you'll remind me when i should stop
+   logging"): at the end of release 1, set a dated reminder to his
+   phone for when the five-day check is due. Release 2's session ends
+   by telling him, in so many words, to stop logging UOB cards from
+   that day and to tell Claire. Never remind by date alone: stopping
+   before the pile is live would lose charges.
+3. **Pop-ups on both phones:** a "Turn on notifications" button; after
+   that the Nest shows in iPhone Settings.
+4. **The other banks, one at a time, DBS first,** with the reminder
+   Shawn asked for: check that they work, so he can stop hand-logging
+   most things.
+
+November check, read-only, all alerts against the Nest (2026-12-03):
+about four in five card and PayNow alerts had a Nest entry. The gaps
+were a dozen small local charges, Claire's bus/MRT rides, and the
+Shanghai tail already waiting for its second load. Eight entries sat
+on the wrong card; the alert's card was the right one. Nest entries
+with no alert: Claire's own PayNow, standing bank debits, OCBC charges
+under its alert floor, and DBS subscriptions DBS never emailed (cause
+unknown). Recurring entries sit a few days off the real charge, so
+matching needs a wider window for them. A one-cent entry is a charge
+claimed back (Shawn confirmed 2026-12-04). No figures here; the repo
+is public.
+
+Proposed, awaiting his word: a reversal email removes its pending item
+(or its entry, if it went straight in); hold-prone merchants (EV
+charging, hotels, petrol) wait a day marked "may be a hold"; tiny card
+checks and identical charges minutes apart are flagged.
+
 **Shipped 2026-12-03, v1.29: tap a category, see its entries; 🧮 to the
 month.** Shawn's ask (2026-11-30): "once I click into the categories
 here, it shows me the ledger with all these categories preset". A tap on
@@ -250,7 +410,8 @@ Declined, with reasons, not parked by neglect:
    ready since 2026-08-20. Claude can now do the Supabase half itself,
    leaving ~2 minutes with BotFather. Not to be raised again unless
    Shawn asks or a reminder need becomes concrete.
-3. **Zero-touch capture** — Shawn, 2026-09-19: "I'm still not convinced
+3. **Zero-touch capture** — reopened by Shawn 2026-12-03; see the
+   planning entry at the top of the board. Shawn, 2026-09-19: "I'm still not convinced
    that this can completely work. It's a bit tricky, but we can figure
    it out another time." Fieldwork done: alerts arrive as SMS, email
    and sometimes app push, so partial capture is the ceiling. Recurring
