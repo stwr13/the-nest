@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  parseAlert, readUob, senderAddress, htmlToText, bankLine, toAmount, toDate, toTime,
+} from "../supabase/functions/bank-alerts/parse.js";
+
+// UOB's real phrasing, made-up values (public repo: no real cards,
+// amounts or shops).
+const FOOTER = "\n\nUOB EMAIL DISCLAIMER: Any person receiving this email shall treat this email as confidential.";
+const CHARGE = "A transaction of SGD 12.30 was made with your UOB Card ending 1234 on 03/12/26 at SAMPLE GROCER-EAST V. If unauthorised, call 24/7 Fraud Hotline now            " + FOOTER;
+const FIRST = "The 1st transaction of SGD 6.80 was made with your UOB Card ending 5678 on 03/11/26 at SAMPLE BURGER'S (FC2). If unauthorised, call 24/7 Fraud Hotline now" + FOOTER;
+const FOREIGN = "A transaction of CNY 1,267.80 was made with your UOB Card ending 1234 on 27/11/26 at ALP*sampleshop. If unauthorised, call 24/7 Fraud Hotline now" + FOOTER;
+const TRANSIT = "Your accumulated transit transactions of SGD 8.40 has been billed to your UOB card ending 1234 on 21/07/26." + FOOTER;
+const REVERSAL = "A transaction of 40.00 SGD made with your UOB card ending 1234 on 30 Nov 26, 6:45PM at SAMPLE CLINIC has been reversed." + FOOTER;
+const REFUND = "A refund of CNY20.00 from Alipay*SAMPLE TAXI has been made to your UOB card ending 9012 on 28 Nov 2026. The refund will be posted in your next statement." + FOOTER;
+const GIRO = "A transaction of SGD100.00 was debited from your a/c XXXXXX0000 at 09:32PM 19-Nov-2026, SGT. Ref: Inward DR - GIRO, SAMPLE PAYEE. If unauthorised, call UOB Customer Service." + FOOTER;
+
+const EMAILED = Date.UTC(2026, 11, 3, 14, 53, 55);
+const alert = (text, extra = {}) => ({
+  id: "1a23c65d88a96198", emailedAt: String(EMAILED),
+  from: "unialerts@uobgroup.com", subject: "UOB - Transaction Alert", text, ...extra,
+});
+
+test("a card charge becomes a pending charge row", () => {
+  const { row } = parseAlert(alert(CHARGE));
+  assert.deepEqual(row, {
+    gmail_id: "1a23c65d88a96198", bank: "UOB", emailed_at: "2026-12-03T14:53:55.000Z",
+    bank_line: "A transaction of SGD 12.30 was made with your UOB Card ending 1234 on 03/12/26 at SAMPLE GROCER-EAST V. If unauthorised, call 24/7 Fraud Hotline now",
+    kind: "charge", currency: "SGD", amount: 12.3, card_last4: "1234",
+    txn_date: "2026-12-03", txn_time: null, merchant: "SAMPLE GROCER-EAST V",
+  });
+});
+
+test("first charge on a new card, foreign currency with a thousands comma", () => {
+  const first = readUob(bankLine(FIRST));
+  assert.equal(first.kind, "charge");
+  assert.equal(first.merchant, "SAMPLE BURGER'S (FC2)");
+  assert.equal(first.card_last4, "5678");
+  assert.equal(first.txn_date, "2026-11-03");
+
+  const fx = readUob(bankLine(FOREIGN));
+  assert.equal(fx.currency, "CNY");
+  assert.equal(fx.amount, 1267.8);
+  assert.equal(fx.merchant, "ALP*sampleshop");
+});
+
+test("bus/MRT fares billed as one charge, with no shop named", () => {
+  const t = readUob(bankLine(TRANSIT));
+  assert.deepEqual(
+    { kind: t.kind, amount: t.amount, merchant: t.merchant, txn_date: t.txn_date },
+    { kind: "charge", amount: 8.4, merchant: "Bus/MRT", txn_date: "2026-07-21" },
+  );
+});
+
+test("a reversal keeps its time; a refund names the shop before the card", () => {
+  const r = readUob(bankLine(REVERSAL));
+  assert.deepEqual(
+    { kind: r.kind, currency: r.currency, amount: r.amount, txn_date: r.txn_date, txn_time: r.txn_time, merchant: r.merchant },
+    { kind: "reversal", currency: "SGD", amount: 40, txn_date: "2026-11-30", txn_time: "18:45", merchant: "SAMPLE CLINIC" },
+  );
+  const f = readUob(bankLine(REFUND));
+  assert.deepEqual(
+    { kind: f.kind, currency: f.currency, amount: f.amount, card: f.card_last4, txn_date: f.txn_date, merchant: f.merchant },
+    { kind: "refund", currency: "CNY", amount: 20, card: "9012", txn_date: "2026-11-28", merchant: "Alipay*SAMPLE TAXI" },
+  );
+});
+
+test("a GIRO debit from a bank account is skipped, not piled", () => {
+  assert.deepEqual(parseAlert(alert(GIRO, { subject: "UOB Transaction Alert" })), { skip: "bank-account debit, not a card" });
+});
+
+test("wording the reader doesn't know is kept as unread, never dropped", () => {
+  const { row } = parseAlert(alert("Your card was used for something new at SAMPLE PLACE." + FOOTER));
+  assert.equal(row.kind, "unread");
+  assert.equal(row.bank_line, "Your card was used for something new at SAMPLE PLACE.");
+  assert.equal(row.amount, null);
+  assert.equal(row.card_last4, null);
+});
+
+test("pieces that don't add up make it unread: no such day, zero amount", () => {
+  assert.equal(readUob(bankLine(CHARGE.replace("03/12/26", "31/02/26"))), null);
+  assert.equal(readUob(bankLine(CHARGE.replace("12.30", "0.00"))), null);
+  assert.equal(parseAlert(alert(CHARGE.replace("03/12/26", "31/02/26"))).row.kind, "unread");
+});
+
+test("an email with only an HTML part is read the same way", () => {
+  const html = "<html><head><style>p{color:red}</style></head><body><p>A transaction of SGD 12.30 was made with your UOB Card ending 1234 on 03/12/26 at SAMPLE BURGER&#39;S &amp; CO. If unauthorised, call 24/7 Fraud Hotline now</p><p>UOB EMAIL DISCLAIMER: blah</p></body></html>";
+  const { row } = parseAlert(alert("", { html }));
+  assert.equal(row.kind, "charge");
+  assert.equal(row.merchant, "SAMPLE BURGER'S & CO");
+});
+
+test("only the bank's own sender is read; malformed input is rejected", () => {
+  assert.equal(parseAlert(alert(CHARGE, { from: "UOB <unialerts@uobgroup.com.evil.example>" })).reject, "not a bank we read");
+  assert.equal(parseAlert(alert(CHARGE, { from: "someone@example.com" })).reject, "not a bank we read");
+  assert.ok(parseAlert(alert(CHARGE, { from: "UOB Alerts <UniAlerts@UOBgroup.com>" })).row);
+  assert.equal(parseAlert(alert(CHARGE, { id: "x'; drop table" })).reject, "bad id");
+  assert.equal(parseAlert(alert(CHARGE, { emailedAt: "soon" })).reject, "bad emailedAt");
+  assert.equal(parseAlert(alert(CHARGE, { emailedAt: String(Date.now() + 3 * 86400000) })).reject, "bad emailedAt");
+  assert.equal(parseAlert(alert(CHARGE, { text: 42 })).reject, "bad field");
+  assert.equal(parseAlert(alert("x".repeat(20001))).reject, "too long");
+  assert.equal(parseAlert(null).reject, "not an object");
+});
+
+test("helpers", () => {
+  assert.equal(senderAddress("UOB <A@B.COM>"), "a@b.com");
+  assert.equal(senderAddress(" a@b.com "), "a@b.com");
+  assert.equal(toAmount("1,234.50"), 1234.5);
+  assert.equal(toAmount("0.00"), null);
+  assert.equal(toAmount("100000000.00"), null);
+  assert.equal(toDate(26, 2, 29), null);
+  assert.equal(toDate(2028, 2, 29), "2028-02-29");
+  assert.equal(toTime(12, 5, "AM"), "00:05");
+  assert.equal(toTime(12, 30, "PM"), "12:30");
+  assert.equal(toTime(13, 0, "PM"), null);
+  assert.equal(htmlToText("a&nbsp;b&#x41;<br>c&bogus;"), "a bA\nc&bogus;");
+});

@@ -1,0 +1,103 @@
+// The Nest: bank-alerts (release 1 of the bank-alert pile)
+//
+// The Google Apps Script in Shawn's account (gmail-reader.gs, same
+// folder) posts new bank alert emails here every few minutes. This
+// function reads each one (parse.js) and adds it to pending_charges.
+// It only ever adds rows: it never logs an expense and never changes or
+// removes anything (the table's grants enforce that too). Release 2
+// shows the pile in the app.
+//
+// Deploy: Dashboard → Edge Functions → Deploy a new function → Via
+// editor. Name it bank-alerts and add both files, index.ts and parse.js.
+// Turn "Verify JWT" OFF: the caller is Google, not a signed-in user, so
+// the gate is NEST_ALERTS_SECRET instead. docs/bank-alerts.md has the
+// step-by-step.
+//
+// Secrets (Dashboard → Edge Functions → Secrets):
+//   NEST_ALERTS_SECRET: a long random string. The same value goes in the
+//                       Apps Script's Script Properties, same name.
+// (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are injected automatically.)
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { parseAlert } from "./parse.js";
+
+const MAX_ALERTS = 100;
+const MAX_BODY = 2_500_000; // 100 alerts × two 20k-char bodies, with room
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+// compare without leaking, through timing, how much of a guess was right
+function sameSecret(given: string, expected: string): boolean {
+  const a = new TextEncoder().encode(given);
+  const b = new TextEncoder().encode(expected);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+
+  // refuse everyone until a proper secret is set, then everyone without it
+  const expected = Deno.env.get("NEST_ALERTS_SECRET") ?? "";
+  if (expected.length < 32 || !sameSecret(req.headers.get("x-nest-secret") ?? "", expected)) {
+    return json({ error: "forbidden" }, 403);
+  }
+
+  const raw = await req.text();
+  if (raw.length > MAX_BODY) return json({ error: "too large" }, 413);
+  let alerts: unknown;
+  try {
+    alerts = JSON.parse(raw)?.alerts;
+  } catch {
+    return json({ error: "not JSON" }, 400);
+  }
+  if (!Array.isArray(alerts) || alerts.length > MAX_ALERTS) {
+    return json({ error: `expected { alerts: [...] }, at most ${MAX_ALERTS}` }, 400);
+  }
+
+  const rows = new Map<string, Record<string, unknown>>();
+  const skipped: string[] = [];
+  const rejected: string[] = [];
+  for (const a of alerts) {
+    const r = parseAlert(a);
+    if (r.row) rows.set(r.row.gmail_id, r.row); // one row per email
+    else if (r.skip) skipped.push(r.skip);
+    else rejected.push(r.reject);
+  }
+
+  let added = 0;
+  if (rows.size > 0) {
+    // service role: the key never leaves Supabase. The table lets this
+    // role add and read only.
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+    // an email already in the pile is left as it is (ON CONFLICT DO NOTHING)
+    const { data, error } = await supabase
+      .from("pending_charges")
+      .upsert([...rows.values()], { onConflict: "gmail_id", ignoreDuplicates: true })
+      .select("gmail_id");
+    if (error) {
+      // fail loudly: the reader sees a 500, keeps its place and retries,
+      // and Google emails Shawn if it keeps failing
+      console.error("insert failed:", error.message);
+      return json({ error: "insert failed" }, 500);
+    }
+    added = data?.length ?? 0;
+  }
+
+  const unread = [...rows.values()].filter((r) => r.kind === "unread").length;
+  if (rejected.length) console.warn("rejected:", rejected.join(", "));
+  return json({
+    received: alerts.length,
+    added,
+    already: rows.size - added,
+    unread,
+    skipped: skipped.length,
+    rejected: rejected.length,
+  });
+});
