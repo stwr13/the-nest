@@ -35,7 +35,10 @@ docs/bank-alerts.md), then release 2 in a fresh session. For release 2:
 the rows from before it goes live are check rows, already logged by
 hand, so the pile must not show them as new; the card map (last four →
 card row, with the split-card defaults) has to live in the database,
-not the repo; and the reversal rule below still waits for his word.
+not the repo; the reversal rule below still waits for his word; shop
+names and the bank's line come straight from email, so the app must show
+them as plain text, never as HTML; and one 28 Nov row is `unread` from the
+under-a-dollar bug fixed 2026-12-05.
 Planning began
 2026-12-03. Shawn reopened zero-touch capture (declined
 2026-09-19, item 3 below): "why not just read the transactions for

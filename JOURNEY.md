@@ -1869,3 +1869,26 @@ Next: hand-logging carries on for about five days while the reader is
 checked against Gmail, then release 2 puts the pile in the app. The
 rows from this check period are charges already logged by hand;
 release 2 must not show them as new.
+
+## 2026-12-05 — Release 1 check, and a fix for amounts under a dollar (`c54a48c`)
+
+Shawn asked for a full check of release 1: can he be hacked, can
+anything leak, what will break. Tested against the live system:
+
+- From outside, with only the public key: sign-ups are off, the new
+  table and the ledger refuse reads, and the snapshots schema isn't
+  exposed. The function refuses a visit, no secret, a wrong secret and
+  the public key. Table rights: strangers nothing, the household reads
+  only, the function adds and reads only. Row security is on.
+- The reader script is shared with no one. The public repo has no
+  card numbers, keys, emails or spending; the planning notes do name
+  the banks and cards used.
+- The catch-up finished: 159 rows, 4 Nov to 4 Dec, no duplicates.
+
+One bug: UOB writes an amount under a dollar with no leading 0
+("SGD .80"), and the reader expected a digit before the point, so
+that charge landed as `unread`. It was kept, not lost. The four
+amount patterns now allow it; the function was redeployed and still
+refuses strangers. The one affected row stays `unread` in the pile
+(the function never changes rows); release 2 deals with it. 157/157
+tests (1 new).
