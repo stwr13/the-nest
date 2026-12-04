@@ -1817,3 +1817,55 @@ it". Snapshot, sample data:
 Still to see in real use: whether the line answers "how much went on
 this" without scrolling, and whether the 38px header icons are easy
 enough to hit.
+
+## 2026-12-04 — Bank-alert pile, release 1: the UOB reader (no app change)
+
+First of the four releases Shawn locked on 2026-12-04 ("Okay, let's lock
+it in"). Nothing on the phones changed, so js/version.js stays 1.29.0;
+the pre-push check exempts `db/`, `supabase/` and `docs/`.
+
+What shipped, all of it live the same day:
+
+- **`pending_charges` table** (`db/migrations/2026-12-04-pending-charges-r1.sql`).
+  Household read-only; the function may add and read rows, never change
+  or delete them; logged-out callers get nothing. So a bug or a leaked
+  secret can only add rows to a pile that nothing reaches the ledger from
+  without a tick.
+- **`bank-alerts` Edge Function**, Verify JWT off, gated by a shared
+  secret that Shawn pasted himself into Supabase and Apps Script.
+  It reads each alert with `parse.js` (Node-tested) and inserts only
+  emails not already in the table.
+- **Gmail reader**, a Google Apps Script in Shawn's account with
+  read-only Gmail access, every 5 minutes. The first run reaches back
+  30 days.
+
+What the parser reads, from UOB's own wording (May–Dec alerts): card
+charges, the first charge on a new card, the monthly transit bill and
+per-ride BUS/MRT charges, reversals and refunds. GIRO and other
+bank-account debits are skipped: the GIRO that pays the card bill would
+double-count every charge. Wording it doesn't know is kept as `unread`
+with the bank's sentence, so a change in format shows up instead of
+charges going missing. A dry run on real alerts, kept out of the repo,
+read every one right.
+
+Found on the way:
+
+- The project's functions get Supabase's newer secret keys; the legacy
+  service-role key is marked deprecated. The function prefers the new
+  key.
+- Apps Script's Gmail service hands back email bodies already decoded,
+  not as base64 text. The first live run failed on that.
+- Reading the 30-day catch-up in one go hit Gmail's per-minute limit.
+  The reader now takes at most 30 emails a run, oldest first.
+- The code review at medium found one real risk, fixed before deploy:
+  an upsert might need an update right the function doesn't have, so
+  it now inserts only new rows. A minor one stays: bodies are always
+  decoded as UTF-8, which matters only for other banks in release 4.
+
+Second live run: 30 alerts read, all but one added, one GIRO skipped,
+none unread or rejected. 156/156 tests (11 new).
+
+Next: hand-logging carries on for about five days while the reader is
+checked against Gmail, then release 2 puts the pile in the app. The
+rows from this check period are charges already logged by hand;
+release 2 must not show them as new.

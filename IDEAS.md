@@ -27,7 +27,16 @@ Scope and rules are in SPEC.md. No next ship is locked.
 
 **LOCKED 2026-12-04: bank alerts into a pile to confirm.** Shawn:
 "Okay, let's lock it in." Opus for all four releases (he didn't pick
-another). Next: release 1 in a fresh session. Planning began
+another). **Release 1 shipped and live 2026-12-04** (JOURNEY entry):
+the UOB reader fills `pending_charges`; the app is unchanged and
+hand-logging carries on. **Next: the five-day check, due about 9 Dec**
+(every UOB alert in Gmail against the table, queries in
+docs/bank-alerts.md), then release 2 in a fresh session. For release 2:
+the rows from before it goes live are check rows, already logged by
+hand, so the pile must not show them as new; the card map (last four →
+card row, with the split-card defaults) has to live in the database,
+not the repo; and the reversal rule below still waits for his word.
+Planning began
 2026-12-03. Shawn reopened zero-touch capture (declined
 2026-09-19, item 3 below): "why not just read the transactions for
 every SMS that comes in?", starting with UOB, then "have a phone
