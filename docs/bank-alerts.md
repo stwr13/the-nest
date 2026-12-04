@@ -62,8 +62,10 @@ Check: opening the function's URL in a browser gives `{"error":"POST only"}`.
    and running on a timer. Google warns the app isn't verified, because
    it's Shawn's own script: Advanced → Go to Nest bank-alert reader.
 7. `setup` starts the 5-minute timer and does a first read, reaching
-   back 30 days. The log shows the Nest's answer, e.g.
-   `{"received":140,"added":138,...}`.
+   back 30 days. Each run reads at most 30 emails, oldest first (Gmail
+   limits how fast a script may read), so the catch-up takes a few runs.
+   The log shows the Nest's answer, e.g.
+   `{"received":30,"added":29,"skipped":1,...}`.
 
 Rows from before release 2 goes live are check rows: those charges were
 also logged by hand. Release 2 decides how they leave the pile.
