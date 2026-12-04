@@ -120,6 +120,9 @@ function post_(alerts, secret) {
   const body = res.getContentText().slice(0, 300);
   if (code !== 200) throw new Error('The Nest answered ' + code + ': ' + body);
   console.log('Nest: ' + body); // e.g. {"received":3,"added":3,...}; see Executions
+  // Rejected alerts aren't retried (they'd be rejected again), so say so
+  // loudly: these show as errors in Executions.
+  if (body.indexOf('"rejected":[]') < 0) console.error('Some alerts were rejected: ' + body);
 }
 
 // Run once by hand: starts the 5-minute timer and does a first read.

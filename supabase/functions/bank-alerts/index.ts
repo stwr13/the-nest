@@ -37,6 +37,13 @@ function sameSecret(given: string, expected: string): boolean {
   return diff === 0;
 }
 
+// fail loudly: the reader sees a 500, keeps its place and retries, and
+// Google emails Shawn if it keeps failing
+function failed(step: string, message: string) {
+  console.error(`${step} failed:`, message);
+  return json({ error: `${step} failed` }, 500);
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
@@ -76,18 +83,21 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
-    // an email already in the pile is left as it is (ON CONFLICT DO NOTHING)
-    const { data, error } = await supabase
+    // an email already in the pile is left as it is. A plain insert of the
+    // new ones only: the role may add rows but never update them.
+    const { data: have, error: readError } = await supabase
       .from("pending_charges")
-      .upsert([...rows.values()], { onConflict: "gmail_id", ignoreDuplicates: true })
-      .select("gmail_id");
-    if (error) {
-      // fail loudly: the reader sees a 500, keeps its place and retries,
-      // and Google emails Shawn if it keeps failing
-      console.error("insert failed:", error.message);
-      return json({ error: "insert failed" }, 500);
+      .select("gmail_id")
+      .in("gmail_id", [...rows.keys()]);
+    if (readError) return failed("read", readError.message);
+    for (const h of have ?? []) rows.delete(h.gmail_id);
+    if (rows.size > 0) {
+      const { error } = await supabase.from("pending_charges").insert([...rows.values()]);
+      // a clash with a row added a moment ago also lands here; the
+      // reader retries and the second try finds it already in
+      if (error) return failed("insert", error.message);
     }
-    added = data?.length ?? 0;
+    added = rows.size;
   }
 
   const unread = [...rows.values()].filter((r) => r.kind === "unread").length;
@@ -95,9 +105,9 @@ Deno.serve(async (req) => {
   return json({
     received: alerts.length,
     added,
-    already: rows.size - added,
+    already: alerts.length - added - skipped.length - rejected.length,
     unread,
     skipped: skipped.length,
-    rejected: rejected.length,
+    rejected,
   });
 });

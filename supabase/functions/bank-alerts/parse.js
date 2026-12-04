@@ -50,9 +50,10 @@ export function htmlToText(html) {
 
 // The alert's own words: everything before the bank's legal footer,
 // whitespace collapsed. This is what gets read and what gets stored.
+// Read in full; only the stored copy is cut to 400 characters.
 export function bankLine(text) {
   const body = String(text ?? "").split(/UOB EMAIL DISCLAIMER/i)[0];
-  return body.replace(/\s+/g, " ").trim().slice(0, 400);
+  return body.replace(/\s+/g, " ").trim();
 }
 
 // "1,234.50" → 1234.5; null unless a positive amount that fits numeric(10,2)
@@ -175,7 +176,7 @@ export function parseAlert(alert) {
   const line = bankLine(text && text.trim() ? text : htmlToText(html))
     || String(subject ?? "").replace(/\s+/g, " ").trim().slice(0, 400)
     || "(empty alert)";
-  const base = { gmail_id: id, bank, bank_line: line, emailed_at };
+  const base = { gmail_id: id, bank, bank_line: line.slice(0, 400), emailed_at };
   const read = READERS[bank](line);
   if (read && read.skip) return { skip: read.skip };
   if (!read) {

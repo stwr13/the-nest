@@ -83,6 +83,13 @@ test("pieces that don't add up make it unread: no such day, zero amount", () => 
   assert.equal(parseAlert(alert(CHARGE.replace("03/12/26", "31/02/26"))).row.kind, "unread");
 });
 
+test("a long preamble doesn't stop the sentence being read; the stored line is capped", () => {
+  const { row } = parseAlert(alert("Dear customer, ".repeat(40) + CHARGE));
+  assert.equal(row.kind, "charge");
+  assert.equal(row.merchant, "SAMPLE GROCER-EAST V");
+  assert.equal(row.bank_line.length, 400);
+});
+
 test("an email with only an HTML part is read the same way", () => {
   const html = "<html><head><style>p{color:red}</style></head><body><p>A transaction of SGD 12.30 was made with your UOB Card ending 1234 on 03/12/26 at SAMPLE BURGER&#39;S &amp; CO. If unauthorised, call 24/7 Fraud Hotline now</p><p>UOB EMAIL DISCLAIMER: blah</p></body></html>";
   const { row } = parseAlert(alert("", { html }));
