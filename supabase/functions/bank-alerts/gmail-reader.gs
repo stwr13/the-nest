@@ -76,8 +76,9 @@ function readAlerts() {
       return readMessage_(id);
     });
     alerts.sort(function (a, b) { return Number(a.emailedAt) - Number(b.emailedAt); });
+    let rejected = [];
     for (let i = 0; i < alerts.length; i += BATCH) {
-      post_(alerts.slice(i, i + BATCH), secret);
+      rejected = rejected.concat(post_(alerts.slice(i, i + BATCH), secret));
     }
 
     const newest = alerts.reduce(function (s, a) {
@@ -87,6 +88,13 @@ function readAlerts() {
       SINCE: String(newest),
       SEEN: JSON.stringify(seenList.concat(take).slice(-SEEN_KEEP)),
     });
+
+    // Rejected alerts aren't retried (they'd be rejected again), so the
+    // place is saved first and then the run fails: Google emails Shawn,
+    // and a change in UOB's emails can't leave the pile quietly empty.
+    if (rejected.length) {
+      throw new Error('The Nest rejected ' + rejected.length + ' alert(s): ' + rejected.join('; ').slice(0, 500));
+    }
   } finally {
     lock.releaseLock();
   }
@@ -141,12 +149,18 @@ function post_(alerts, secret) {
     muteHttpExceptions: true,
   });
   const code = res.getResponseCode();
-  const body = res.getContentText().slice(0, 300);
+  const text = res.getContentText();
+  const body = text.slice(0, 300);
   if (code !== 200) throw new Error('The Nest answered ' + code + ': ' + body);
   console.log('Nest: ' + body); // e.g. {"received":3,"added":3,...}; see Executions
-  // Rejected alerts aren't retried (they'd be rejected again), so say so
-  // loudly: these show as errors in Executions.
-  if (body.indexOf('"rejected":[]') < 0) console.error('Some alerts were rejected: ' + body);
+  // → the rejected alerts' reasons; readAlerts fails the run on any
+  let answer;
+  try {
+    answer = JSON.parse(text);
+  } catch (e) {
+    throw new Error('The Nest answered something unreadable: ' + body);
+  }
+  return Array.isArray(answer.rejected) ? answer.rejected : [];
 }
 
 // Run once by hand: starts the 5-minute timer and does a first read.

@@ -9,8 +9,8 @@
 -- Who can do what, on purpose:
 --   - signed-in household users: read only (release 2 opens edits)
 --   - the Edge Function (service_role): add and read, never change or
---     delete, so a bug or a stolen secret can only add rows to the pile,
---     and nothing reaches the ledger without a tick in the app
+--     delete, so whoever holds the alerts secret can only add rows to
+--     the pile, and nothing reaches the ledger without a tick in the app
 --   - logged-out callers (anon): nothing
 --
 -- Undo (drops the table and every alert row in it):

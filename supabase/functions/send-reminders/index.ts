@@ -18,7 +18,9 @@
 //   CRON_SECRET         — any long random string; must match the cron SQL
 // (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are injected automatically.)
 
-import { createClient } from "npm:@supabase/supabase-js@2";
+// An exact version, so a redeploy never picks up a new one unasked
+// (the full-rights key lives here).
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 
 Deno.serve(async (req) => {
   // the only caller is our own cron job — everyone else gets a wall

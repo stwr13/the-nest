@@ -22,6 +22,9 @@ What can go wrong, and what it costs:
 - **UOB changes its wording.** The alert lands as `unread`, with the
   bank's own sentence, so it shows up instead of going missing. Fix:
   teach `parse.js` the new sentence.
+- **The database refuses an alert.** The others still go in; the
+  refused one is reported, and that run fails so Google emails Shawn.
+  The same happens for an alert the function rejects outright.
 - **The script stops running.** Google emails Shawn a failure summary.
   Release 2 adds an in-app warning when no alert has arrived for two days.
 
@@ -35,7 +38,8 @@ undo is in the file's header.
 
 1. Edge Functions → **Deploy a new function** → **Via editor**.
 2. Name it `bank-alerts`. Paste `supabase/functions/bank-alerts/index.ts`
-   into `index.ts`, add a file `parse.js` and paste that file into it.
+   into `index.ts`, then add the files `parse.js` and `add.js` and paste
+   each one in.
 3. Deploy. In the function's **Details**, turn **Verify JWT** OFF.
    (The caller is Google, not a signed-in user. The secret is the gate.)
 4. Edge Functions → **Secrets** → add `NEST_ALERTS_SECRET` with a long

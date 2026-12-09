@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  parseAlert, readUob, senderAddress, htmlToText, bankLine, toAmount, toDate, toTime,
+  parseAlert, readUob, senderAddress, htmlToText, bankLine, toAmount, toDate, toTime, cut,
 } from "../supabase/functions/bank-alerts/parse.js";
+import { addRows } from "../supabase/functions/bank-alerts/add.js";
 
 // UOB's real phrasing, made-up values (public repo: no real cards,
 // amounts or shops).
@@ -132,4 +133,62 @@ test("helpers", () => {
   assert.equal(toTime(12, 30, "PM"), "12:30");
   assert.equal(toTime(13, 0, "PM"), null);
   assert.equal(htmlToText("a&nbsp;b&#x41;<br>c&bogus;"), "a bA\nc&bogus;");
+});
+
+test("stored text is cut by whole characters, never through an emoji", () => {
+  assert.equal(cut("ab😀cd", 3), "ab😀");
+  assert.equal(cut("abc", 10), "abc");
+  assert.equal(cut(null, 3), "");
+  // a shop name whose 120th character is an emoji: a plain slice would
+  // keep half of it, and the database refuses the broken half
+  const shop = "S".repeat(119) + "😀" + "TAIL";
+  const { row } = parseAlert(alert(CHARGE.replace("SAMPLE GROCER-EAST V", shop)));
+  assert.equal(row.merchant, "S".repeat(119) + "😀");
+  assert.equal(Array.from(row.merchant).length, 120);
+  assert.ok(row.merchant.isWellFormed()); // no half-emoji left behind
+  assert.ok(!("S".repeat(119) + "😀").slice(0, 120).isWellFormed()); // what a plain slice did
+  assert.ok(Array.from(row.bank_line).length <= 400);
+  const long = parseAlert(alert("😀".repeat(500) + FOOTER)).row;
+  assert.equal(long.kind, "unread");
+  assert.equal(long.bank_line, "😀".repeat(400));
+});
+
+// a stand-in for the database insert: refuses rows by gmail_id
+const fakeInsert = (refuse = {}, calls = []) => async (list) => {
+  calls.push(list.map((r) => r.gmail_id));
+  const bad = list.find((r) => refuse[r.gmail_id]);
+  return bad ? { error: { code: refuse[bad.gmail_id], message: "refused" } } : { error: null };
+};
+const rowsFor = (...ids) => ids.map((gmail_id) => ({ gmail_id, kind: "charge" }));
+
+test("a clean batch goes in with one insert", async () => {
+  const calls = [];
+  const r = await addRows(rowsFor("a1", "a2"), fakeInsert({}, calls));
+  assert.deepEqual(r.added.map((x) => x.gmail_id), ["a1", "a2"]);
+  assert.deepEqual(r.refused, []);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(await addRows([], fakeInsert()), { added: [], refused: [] });
+});
+
+test("one refused row no longer holds back the rest", async () => {
+  const r = await addRows(rowsFor("a1", "bad", "a3"), fakeInsert({ bad: "23514" }));
+  assert.deepEqual(r.added.map((x) => x.gmail_id), ["a1", "a3"]);
+  assert.deepEqual(r.refused, [{ gmail_id: "bad", code: "23514" }]);
+  const broken = await addRows(rowsFor("a1", "bad"), fakeInsert({ bad: "22P05" }));
+  assert.deepEqual(broken.refused, [{ gmail_id: "bad", code: "22P05" }]);
+});
+
+test("a row added a moment ago counts as already in, not refused", async () => {
+  const r = await addRows(rowsFor("a1", "dup"), fakeInsert({ dup: "23505" }));
+  assert.deepEqual(r.added.map((x) => x.gmail_id), ["a1"]);
+  assert.deepEqual(r.refused, []);
+});
+
+test("a fault that isn't a row's throws, so the reader retries later", async () => {
+  await assert.rejects(addRows(rowsFor("a1"), async () => ({ error: { code: "", message: "fetch failed" } })), /fetch failed/);
+  await assert.rejects(addRows(rowsFor("a1"), async () => ({ error: { code: "42501", message: "permission denied" } })), /permission denied/);
+  // the database goes down partway through the row-by-row retry
+  let n = 0;
+  const flaky = async () => (++n === 1 ? { error: { code: "23514", message: "check" } } : { error: { code: "08006", message: "connection lost" } });
+  await assert.rejects(addRows(rowsFor("a1", "a2"), flaky), /connection lost/);
 });

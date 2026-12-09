@@ -56,6 +56,13 @@ export function bankLine(text) {
   return body.replace(/\s+/g, " ").trim();
 }
 
+// The first n characters, counted the way the database counts them. A
+// plain slice counts halves of an emoji, can cut one in two, and the
+// database refuses the broken half.
+export function cut(s, n) {
+  return Array.from(String(s ?? "")).slice(0, n).join("");
+}
+
 // "1,234.50" → 1234.5; null unless a positive amount that fits numeric(10,2)
 export function toAmount(s) {
   const n = Number(String(s).replace(/,/g, ""));
@@ -81,7 +88,7 @@ export function toTime(h, min, ampm) {
 }
 
 function cleanMerchant(s) {
-  const m = String(s).replace(/\s+/g, " ").trim().slice(0, 120);
+  const m = cut(String(s).replace(/\s+/g, " ").trim(), 120).trim();
   return m || null;
 }
 
@@ -174,9 +181,9 @@ export function parseAlert(alert) {
   if (!emailed_at) return { reject: "bad emailedAt" };
 
   const line = bankLine(text && text.trim() ? text : htmlToText(html))
-    || String(subject ?? "").replace(/\s+/g, " ").trim().slice(0, 400)
+    || cut(String(subject ?? "").replace(/\s+/g, " ").trim(), 400)
     || "(empty alert)";
-  const base = { gmail_id: id, bank, bank_line: line.slice(0, 400), emailed_at };
+  const base = { gmail_id: id, bank, bank_line: cut(line, 400).trim(), emailed_at };
   const read = READERS[bank](line);
   if (read && read.skip) return { skip: read.skip };
   if (!read) {

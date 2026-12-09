@@ -8,7 +8,8 @@
 // shows the pile in the app.
 //
 // Deploy: Dashboard → Edge Functions → Deploy a new function → Via
-// editor. Name it bank-alerts and add both files, index.ts and parse.js.
+// editor. Name it bank-alerts and add all three files: index.ts,
+// parse.js and add.js.
 // Turn "Verify JWT" OFF: the caller is Google, not a signed-in user, so
 // the gate is NEST_ALERTS_SECRET instead. docs/bank-alerts.md has the
 // step-by-step.
@@ -18,8 +19,12 @@
 //                       Apps Script's Script Properties, same name.
 // (SUPABASE_URL and SUPABASE_SECRET_KEYS are injected automatically.)
 
-import { createClient } from "npm:@supabase/supabase-js@2";
+// An exact version: a bare "@2" would take whatever is newest at each
+// redeploy, inside a function that holds the full-rights key. Move it on
+// purpose, after reading what changed.
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import { parseAlert } from "./parse.js";
+import { addRows } from "./add.js";
 
 const MAX_ALERTS = 100;
 const MAX_BODY = 2_500_000; // 100 alerts × two 20k-char bodies, with room
@@ -89,7 +94,7 @@ Deno.serve(async (req) => {
     else rejected.push(r.reject);
   }
 
-  let added = 0;
+  let added: Record<string, unknown>[] = [];
   if (rows.size > 0) {
     // service role: the key never leaves Supabase. The table lets this
     // role add and read only.
@@ -104,21 +109,25 @@ Deno.serve(async (req) => {
       .in("gmail_id", [...rows.keys()]);
     if (readError) return failed("read", readError.message);
     for (const h of have ?? []) rows.delete(h.gmail_id);
-    if (rows.size > 0) {
-      const { error } = await supabase.from("pending_charges").insert([...rows.values()]);
-      // a clash with a row added a moment ago also lands here; the
-      // reader retries and the second try finds it already in
-      if (error) return failed("insert", error.message);
+    try {
+      const result = await addRows([...rows.values()], (list) =>
+        supabase.from("pending_charges").insert(list)
+      );
+      added = result.added;
+      // a row the database refused is reported like a rejected alert, so
+      // the reader's run fails and Google emails Shawn
+      for (const r of result.refused) rejected.push(`refused by the database: ${r.gmail_id} (${r.code})`);
+    } catch (e) {
+      return failed("insert", e instanceof Error ? e.message : String(e));
     }
-    added = rows.size;
   }
 
-  const unread = [...rows.values()].filter((r) => r.kind === "unread").length;
+  const unread = added.filter((r) => r.kind === "unread").length;
   if (rejected.length) console.warn("rejected:", rejected.join(", "));
   return json({
     received: alerts.length,
-    added,
-    already: alerts.length - added - skipped.length - rejected.length,
+    added: added.length,
+    already: alerts.length - added.length - skipped.length - rejected.length,
     unread,
     skipped: skipped.length,
     rejected,
