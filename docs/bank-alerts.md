@@ -22,10 +22,15 @@ What can go wrong, and what it costs:
 - **UOB changes its wording.** The alert lands as `unread`, with the
   bank's own sentence, so it shows up instead of going missing. Fix:
   teach `parse.js` the new sentence.
-- **The database refuses an alert.** The others still go in; the
-  refused one is reported, and that run fails so Google emails Shawn.
-  The same happens for an alert the function rejects outright.
-- **The script stops running.** Google emails Shawn a failure summary.
+- **The database refuses an alert.** The others still go in. The
+  refused one is sent again every run until it goes in, and each of
+  those runs fails, so Google emails Shawn. An alert the function
+  rejects outright also fails the run, but isn't sent again. Google's
+  failure emails come as a daily summary unless the trigger is set to
+  "Notify me immediately" (Apps Script → Triggers → the trigger's
+  pencil → Failure notification settings).
+- **The script stops running.** Google emails Shawn a failure summary
+  (daily, unless set to immediately as above).
   Release 2 adds an in-app warning when no alert has arrived for two days.
 
 ## 1. The table (Supabase SQL editor)

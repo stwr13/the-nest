@@ -95,6 +95,9 @@ Deno.serve(async (req) => {
   }
 
   let added: Record<string, unknown>[] = [];
+  // rows the database refused: the reader sends these again every run
+  // until they go in, so a fault in the table loses nothing
+  let refused: { gmail_id: string; code: string }[] = [];
   if (rows.size > 0) {
     // service role: the key never leaves Supabase. The table lets this
     // role add and read only.
@@ -114,9 +117,7 @@ Deno.serve(async (req) => {
         supabase.from("pending_charges").insert(list)
       );
       added = result.added;
-      // a row the database refused is reported like a rejected alert, so
-      // the reader's run fails and Google emails Shawn
-      for (const r of result.refused) rejected.push(`refused by the database: ${r.gmail_id} (${r.code})`);
+      refused = result.refused;
     } catch (e) {
       return failed("insert", e instanceof Error ? e.message : String(e));
     }
@@ -124,12 +125,14 @@ Deno.serve(async (req) => {
 
   const unread = added.filter((r) => r.kind === "unread").length;
   if (rejected.length) console.warn("rejected:", rejected.join(", "));
+  if (refused.length) console.warn("refused:", refused.map((r) => `${r.gmail_id} (${r.code})`).join(", "));
   return json({
     received: alerts.length,
     added: added.length,
-    already: alerts.length - added.length - skipped.length - rejected.length,
+    already: alerts.length - added.length - refused.length - skipped.length - rejected.length,
     unread,
     skipped: skipped.length,
     rejected,
+    refused,
   });
 });

@@ -58,9 +58,10 @@ export function bankLine(text) {
 
 // The first n characters, counted the way the database counts them. A
 // plain slice counts halves of an emoji, can cut one in two, and the
-// database refuses the broken half.
+// database refuses the broken half. A half already there (an HTML
+// entity like &#xD83D; decodes to one) becomes a plain replacement mark.
 export function cut(s, n) {
-  return Array.from(String(s ?? "")).slice(0, n).join("");
+  return Array.from(String(s ?? "").toWellFormed()).slice(0, n).join("");
 }
 
 // "1,234.50" → 1234.5; null unless a positive amount that fits numeric(10,2)

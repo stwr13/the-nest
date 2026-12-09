@@ -31,6 +31,7 @@ const SEEN_KEEP = 300;         // ids remembered, so the overlap isn't re-sent
 const MAX_PER_RUN = 30;        // emails read per run: Gmail caps how fast a script may read
 const READ_PAUSE_MS = 300;     // pause between reads, for the same reason
 const MAX_TEXT = 20000;        // the function refuses longer bodies
+const RETRY_KEEP = 20;         // refused alerts kept to send again; more means stop and wait
 
 // The trigger calls this. Safe to run by hand too.
 function readAlerts() {
@@ -45,6 +46,8 @@ function readAlerts() {
     const since = Number(props.getProperty('SINCE')) || nowSec - FIRST_RUN_DAYS * 86400;
     const seenList = JSON.parse(props.getProperty('SEEN') || '[]');
     const seen = new Set(seenList);
+    // alerts the database refused last time: read again until they go in
+    const retry = JSON.parse(props.getProperty('RETRY') || '[]');
 
     const ids = [];
     SEARCHES.forEach(function (search) {
@@ -60,7 +63,7 @@ function readAlerts() {
         pageToken = res.nextPageToken || null;
       } while (pageToken);
     });
-    if (ids.length === 0) return;
+    if (ids.length === 0 && retry.length === 0) return;
 
     // Gmail lists newest first. Read the oldest MAX_PER_RUN; the next run
     // carries on from there (the first run's 30-day catch-up hit Gmail's
@@ -68,17 +71,36 @@ function readAlerts() {
     // With more than one search (release 4), cap per search instead, or
     // one bank's catch-up could move SINCE past another's unread emails.
     const take = ids.slice(-MAX_PER_RUN).reverse();
+    const again = retry.filter(function (id) { return take.indexOf(id) < 0; });
 
     // Any error from here on throws: nothing is marked as sent, the next
     // run tries again, and Google emails Shawn if runs keep failing.
-    const alerts = take.map(function (id, i) {
+    // A retry that can't be read (the email deleted, say) is kept for
+    // next time and reported, rather than failing the whole run.
+    const unreadable = [];
+    const alerts = again.concat(take).map(function (id, i) {
       if (i > 0) Utilities.sleep(READ_PAUSE_MS);
-      return readMessage_(id);
-    });
+      if (i >= again.length) return readMessage_(id);
+      try {
+        return readMessage_(id);
+      } catch (e) {
+        unreadable.push(id);
+        return null;
+      }
+    }).filter(function (a) { return a; });
     alerts.sort(function (a, b) { return Number(a.emailedAt) - Number(b.emailedAt); });
     let rejected = [];
+    let refused = unreadable.slice();
     for (let i = 0; i < alerts.length; i += BATCH) {
-      rejected = rejected.concat(post_(alerts.slice(i, i + BATCH), secret));
+      const answer = post_(alerts.slice(i, i + BATCH), secret);
+      rejected = rejected.concat(answer.rejected);
+      refused = refused.concat(answer.refused);
+    }
+
+    // More refused than can be kept means a fault in the table itself,
+    // not one odd alert: keep the old place so nothing is lost, and fail.
+    if (refused.length > RETRY_KEEP) {
+      throw new Error('The Nest refused ' + refused.length + ' alerts; not moving on until that is fixed.');
     }
 
     const newest = alerts.reduce(function (s, a) {
@@ -87,13 +109,17 @@ function readAlerts() {
     props.setProperties({
       SINCE: String(newest),
       SEEN: JSON.stringify(seenList.concat(take).slice(-SEEN_KEEP)),
+      RETRY: JSON.stringify(refused),
     });
 
-    // Rejected alerts aren't retried (they'd be rejected again), so the
-    // place is saved first and then the run fails: Google emails Shawn,
-    // and a change in UOB's emails can't leave the pile quietly empty.
-    if (rejected.length) {
-      throw new Error('The Nest rejected ' + rejected.length + ' alert(s): ' + rejected.join('; ').slice(0, 500));
+    // The place is saved first, then the run fails, so Google emails
+    // Shawn and a problem can't leave the pile quietly empty. Refused
+    // alerts are sent again next run; rejected ones would only be
+    // rejected again, so they're reported and left.
+    const problems = rejected.map(function (r) { return 'rejected: ' + r; })
+      .concat(refused.map(function (id) { return 'refused by the database, will retry: ' + id; }));
+    if (problems.length) {
+      throw new Error('The Nest: ' + problems.join('; ').slice(0, 500));
     }
   } finally {
     lock.releaseLock();
@@ -153,14 +179,19 @@ function post_(alerts, secret) {
   const body = text.slice(0, 300);
   if (code !== 200) throw new Error('The Nest answered ' + code + ': ' + body);
   console.log('Nest: ' + body); // e.g. {"received":3,"added":3,...}; see Executions
-  // → the rejected alerts' reasons; readAlerts fails the run on any
+  // → { rejected: [reasons], refused: [ids] }; readAlerts fails the run
+  // on any. A 200 means the rows went in, so an unreadable answer still
+  // lets the place be saved, then fails the run.
   let answer;
   try {
     answer = JSON.parse(text);
   } catch (e) {
-    throw new Error('The Nest answered something unreadable: ' + body);
+    return { rejected: ['unreadable answer: ' + body], refused: [] };
   }
-  return Array.isArray(answer.rejected) ? answer.rejected : [];
+  return {
+    rejected: Array.isArray(answer.rejected) ? answer.rejected : [],
+    refused: (Array.isArray(answer.refused) ? answer.refused : []).map(function (r) { return r.gmail_id; }),
+  };
 }
 
 // Run once by hand: starts the 5-minute timer and does a first read.
