@@ -12,7 +12,7 @@ captures, all Claire — she is now the module's most demanding user;
 Shawn has logged nothing in-app since 07-26 (he raises things in
 session instead).
 
-## Open decisions — board as of 2026-12-05 (resume here)
+## Open decisions — board as of 2026-12-10 (resume here)
 
 Live app is **v1.29.0**: the daily screens protected (v1.19), Overview in
 place of the Recurring tab (v1.20), ten categories instead of eighteen,
@@ -29,13 +29,11 @@ Scope and rules are in SPEC.md. No next ship is locked.
 "Okay, let's lock it in." Opus for all four releases (he didn't pick
 another). **Release 1 shipped and live 2026-12-04** (JOURNEY entry):
 the UOB reader fills `pending_charges`; the app is unchanged and
-hand-logging carries on. **Next: the five-day check, due about 9 Dec**
-(every UOB alert in Gmail against the table, queries in
-docs/bank-alerts.md). The reader changed on 5 Dec (the under-a-dollar
-fix), so the check covers that version. **No changes until the check is
-done. Then one small update with the security review's three fixes**
-(decided 2026-12-05, see "Security review of release 1" below), then
-release 2 in a fresh session. For release 2:
+hand-logging carries on. **The five-day check passed 2026-12-09**, and
+**the security review's three fixes went live 2026-12-10** (both in
+JOURNEY). **Next: release 2 in a fresh session.** UOB hand-logging
+carries on until release 2 is live. First question for Shawn in that
+session: the reversal and hold rule below. For release 2:
 the rows from before it goes live are check rows, already logged by
 hand, so the pile must not show them as new; the card map (last four →
 card row, with the split-card defaults) has to live in the database,
@@ -198,7 +196,8 @@ were also read-only, run with Shawn's OK, and all came back clean:
 
 Decided by Shawn: "no changes during the five-day check; after 9 Dec
 and before release 2, ship the review's three fixes as one small
-update." The three fixes:
+update." **Done 2026-12-10** (`4eb61f8`, JOURNEY): the library is
+pinned rather than replaced. The three fixes:
 1. **Pin the function's library** (low). `bank-alerts/index.ts` imports
    `npm:@supabase/supabase-js@2`, which can move to a newer version on
    every redeploy, and the function holds the full-rights key.

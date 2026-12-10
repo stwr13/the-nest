@@ -1892,3 +1892,52 @@ amount patterns now allow it; the function was redeployed and still
 refuses strangers. The one affected row stays `unread` in the pile
 (the function never changes rows); release 2 deals with it. 157/157
 tests (1 new).
+
+## 2026-12-10 — Five-day check passed; the security review's three fixes (`4eb61f8`)
+
+**The five-day check (9 Dec), read-only.** Every UOB alert email in
+Gmail from 4 Nov to 9 Dec (183) was matched against `pending_charges`
+(176 rows) by Gmail id:
+
+- Since go-live, 4–9 Dec: 22 alert emails, 20 rows, and the counts
+  agree day by day. The two left out are GIRO debits from a bank
+  account, left out on purpose.
+- Over the whole catch-up, the 7 without a row are 5 GIRO debits and 2
+  card charges from the afternoon of 4 Nov, just before the reader's
+  30-day look-back began. Every row traces to a real alert; none is
+  doubled. The only `unread` row is still the known 28 Nov one; nothing
+  since the 5 Dec fix came in unread.
+
+**The fixes, decided 2026-12-05, shipped on Shawn's "Ok to go live".**
+No app files changed, so the version stays 1.29.0.
+
+1. `@supabase/supabase-js` is pinned to 2.120.0 in `bank-alerts` and
+   `send-reminders`. That is the version a bare `@2` already resolved
+   to at the 5 Dec deploy (published 30 Nov), so the pin changes
+   nothing that runs. `send-reminders` was never deployed; only its
+   file changed.
+2. One refused row no longer jams the reader. A refused batch is retried
+   row by row (`add.js`, new and tested), and stored text is cut by
+   whole characters, so an emoji can't be split.
+3. Problems are loud. A rejected alert fails the reader's run after it
+   saves its place, so Google emails Shawn. The trigger's failure
+   emails were set from daily to immediately.
+
+The code review found that the first version let the reader move past
+a refused alert for good: a fault in the table itself would have lost
+every alert, where the old all-or-nothing insert retried. Now refused
+alerts come back separately and the reader sends them again every run
+(`RETRY`) until they go in. More than 20 refused means a fault in the
+table, and the reader holds its place. It also caught a half-character
+an HTML entity could decode to. A throwaway simulation outside the
+repo ran the real reader script against the real function, with a fake
+Gmail and a fake table: 15 of 15 cases passed, both switch-over
+directions included. 162/162 tests.
+
+Going live: the deployed `index.ts` and `parse.js` were confirmed equal
+to `23f6c69` first, so that commit is the rollback. The three new files
+were loaded from the pushed commit and fingerprinted before and after
+deploy. The function answers a visit with "POST only" and a wrong
+secret with "forbidden". The reader saved and ran once by hand in
+Google's runtime without error; its manifest is unchanged. Supabase has
+maintenance on 15 Dec, 22:15–23:15: the reader will retry through it.
