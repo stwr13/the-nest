@@ -51,6 +51,25 @@
       </div>
     </header>
     <div id="tab-money" role="tabpanel" aria-label="Money">
+    <!-- release 2: bank alerts waiting for a tick. Folds to one line like
+         Due now, so a busy day doesn't push the log form down. -->
+    <section id="pile-card" class="card due-card pile-card" hidden>
+      <button type="button" id="pile-toggle" class="due-toggle" hidden
+              aria-expanded="false" aria-controls="pile-body">
+        <span class="due-sum">
+          <span class="card-title">To review</span>
+          <span id="pile-count" class="count-pill"></span>
+        </span>
+        <span class="chev" aria-hidden="true">›</span>
+      </button>
+      <p id="pile-quiet" class="form-error" hidden>No UOB alert for two days. The reader may have stopped: log UOB charges by hand until it's checked.</p>
+      <div id="pile-body" class="due-body" hidden>
+        <div id="pile-list" class="due-list"></div>
+        <button type="button" id="pile-approve" class="btn btn-primary due-confirm-all"></button>
+      </div>
+      <p id="pile-status" class="form-error" role="alert" hidden></p>
+    </section>
+
     <section id="due-card" class="card due-card" hidden>
       <button type="button" id="due-toggle" class="due-toggle" hidden
               aria-expanded="false" aria-controls="due-body">
@@ -70,6 +89,11 @@
 
     <section class="card form-card">
       <h2 id="form-title" class="card-title">Log an expense</h2>
+      <!-- release 2: the bank's own words on top while reviewing a charge -->
+      <div id="review-line" class="review-line" hidden>
+        <p id="review-bank" class="review-bank"></p>
+        <button type="button" id="review-claimed" class="btn-link">Claimed back: log 1¢, keep the charge on the card</button>
+      </div>
       <form id="expense-form">
         <label for="exp-amount">Amount (SGD) <span id="amount-preview" class="amount-preview" hidden></span></label>
         <!-- v1.9: input + op keys share one row — the ops teach the
@@ -109,7 +133,7 @@
         <div id="card-picker" class="card-picker" role="listbox" aria-label="Card" hidden></div>
         <select id="exp-card" name="card_id" aria-label="Card"></select>
 
-        <label class="cat-flag">
+        <label id="split-flag" class="cat-flag">
           <input id="exp-split" name="split" type="checkbox" />
           <span>Group bill — first number is what the card was charged</span>
         </label>

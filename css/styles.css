@@ -1494,3 +1494,22 @@ button.inflow-row { cursor: pointer; }
 }
 .sheet-head .card-title { margin: 0; text-align: center; flex: 1; }
 .sheet-flow { margin: 0.6rem 0 0.7rem; }
+
+/* ── release 2: the bank-alert pile ── */
+/* Due now's strip and rows, with a green edge so the two don't read as
+   one list. The shop name and the bank's line are the bank's text. */
+.pile-card { border-top-color: var(--green); }
+.pile-meta { font-size: 0.76rem; color: var(--ink-soft); overflow-wrap: anywhere; }
+.pile-meta-ask { color: var(--danger); }
+.pile-bank { font-size: 0.78rem; color: var(--ink-soft); overflow-wrap: anywhere; margin: 0.3rem 0 0; }
+.pile-tick input:disabled { opacity: 0.35; }
+.pile-refund { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.4rem; }
+.pile-refund input { width: 7rem; }
+.review-line {
+  margin: 0 0 0.7rem;
+  padding: 0.5rem 0.6rem;
+  background: var(--bg);
+  border-radius: 10px;
+}
+.review-bank { margin: 0 0 0.3rem; font-size: 0.8rem; color: var(--ink-soft); overflow-wrap: anywhere; }
+.review-line .btn-link { color: var(--green); font-size: 0.8rem; text-align: left; }

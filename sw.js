@@ -28,6 +28,7 @@ const SHELL = [
   "js/helpers.js",
   "js/inflow-math.js",
   "js/paging.js",
+  "js/pile.js",
   "js/version.js",
   "js/vendor/supabase-js-2.111.0.js",
   "manifest.webmanifest",

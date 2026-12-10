@@ -26,6 +26,16 @@ import { defaultCategoryId, defaultCardId, usageRank } from "./category-default.
 import { cardSummary, bestNextCard, normalizeTags, allTags, cardsForTag } from "./cards-math.js";
 import { evaluateAmount, hasOperator, leadingNumber } from "./amount-expr.js";
 import { isOffline, toCents } from "./helpers.js";
+import {
+  pileView,
+  categoryGuess,
+  cardGuess,
+  reviewStart,
+  canTick,
+  isForeign,
+  readerQuiet,
+  CLAIMED_BACK,
+} from "./pile.js";
 import { monthInflows, inflowTitle, inflowShowsKind, inflowFields, savingsCents, KIND_LABEL } from "./inflow-math.js";
 import {
   fetchCategories,
@@ -62,6 +72,12 @@ import {
   addInflow,
   updateInflow,
   deleteInflow,
+  fetchPile,
+  approvePendingCharge,
+  markReviewed,
+  settleReversal,
+  applyRefund,
+  refundAsMoneyIn,
 } from "./data.js";
 
 const loginView = document.getElementById("login-view");
@@ -298,6 +314,7 @@ async function loadApp() {
   // Deliberately separate: the to-do list and the rest are auxiliary,
   // and their failures must never take the ledger down with them. Each
   // shows its errors in its own card via its refresh's catch.
+  refreshPile(); // after the ledger: its guesses read categories, cards and entries
   refreshTodos();
   refreshRecurring();
   refreshSoon();
@@ -752,6 +769,13 @@ expenseForm.addEventListener("submit", async (event) => {
     // equal means no real split was expressed — store nothing extra
     cardCharged = charged !== null && charged !== amount ? charged : null;
   }
+  // release 2: reviewing an SGD alert, the alert is the card charge and
+  // the amount box holds the household's share
+  const reviewed = reviewingCharge;
+  if (reviewed && !isForeign(reviewed)) {
+    const charged = Number(reviewed.amount);
+    cardCharged = charged !== amount ? charged : null;
+  }
 
   submitBtn.disabled = true;
   submitBtn.textContent = "Saving…";
@@ -779,7 +803,8 @@ expenseForm.addEventListener("submit", async (event) => {
     if (!proceed) return;
 
     let savedId = editingId;
-    if (editingId === null) savedId = await addExpense(fields);
+    if (reviewed) savedId = await approvePendingCharge(reviewed.id, fields);
+    else if (editingId === null) savedId = await addExpense(fields);
     else await updateExpense(editingId, fields);
     exitEditMode();
     expenseForm.amount.value = "";
@@ -791,10 +816,23 @@ expenseForm.addEventListener("submit", async (event) => {
     // even while browsing an older month
     dashDate = startOfMonth(new Date(fields.date + "T00:00:00"));
     await refresh();
+    if (reviewed) {
+      // back to the pile for the next one
+      await refreshPile();
+      glideTo(pileCard);
+      return;
+    }
     // v1.10: offer the check without forcing it — a tap glides to the
     // saved row; auto-scrolling would hijack back-to-back logging
     showSavedJump(savedId, editingId === null ? fields : null);
   } catch (error) {
+    if (reviewed && error.code === "23505") {
+      exitEditMode();
+      showFormStatus("Already approved on the other phone.");
+      refresh();
+      refreshPile();
+      return;
+    }
     showFormStatus(
       isOffline(error)
         ? "No connection — entry not saved."
@@ -802,7 +840,7 @@ expenseForm.addEventListener("submit", async (event) => {
     );
   } finally {
     submitBtn.disabled = false;
-    submitBtn.textContent = editingId === null ? "Save" : "Update";
+    submitBtn.textContent = reviewingCharge ? "Approve" : editingId === null ? "Save" : "Update";
   }
 });
 
@@ -879,6 +917,7 @@ expenseForm.amount.addEventListener("input", () => {
   savedLine.hidden = true; // typing the next entry retires the offer
   updateAmountPreview();
   updateSplitLegend();
+  updateReviewLegend();
 });
 
 // The iOS decimal keypad has no operator keys — these chips insert
@@ -891,10 +930,12 @@ for (const button of document.querySelectorAll(".calc-op")) {
     expenseForm.amount.focus({ preventScroll: true });
     updateAmountPreview();
     updateSplitLegend();
+    updateReviewLegend();
   });
 }
 
 function startEdit(expense) {
+  endReview(); // a ledger Edit replaces a review in progress
   editingId = expense.id;
   // A split entry reopens as a synthesized sum whose first number is
   // the card charge and whose result is the expense — same contract
@@ -927,6 +968,7 @@ function startEdit(expense) {
 }
 
 function exitEditMode() {
+  endReview();
   editingId = null;
   formTitle.textContent = "Log an expense";
   submitBtn.textContent = "Save";
@@ -2029,6 +2071,406 @@ if ("serviceWorker" in navigator) {
     .register("sw.js")
     .catch((error) => console.warn("Service worker registration failed:", error));
 }
+
+// ── the bank-alert pile (release 2) ──────────────────────────────────
+// UOB alerts land in pending_charges by themselves; nothing reaches the
+// ledger without a tick, an Approve, or (for a cancellation that matches
+// its charge exactly) Shawn's standing rule, "Drop it for me". Rules and
+// matching live in pile.js; this draws them and calls the database.
+
+const pileCard = document.getElementById("pile-card");
+const pileToggle = document.getElementById("pile-toggle");
+const pileBody = document.getElementById("pile-body");
+const pileCount = document.getElementById("pile-count");
+const pileList = document.getElementById("pile-list");
+const pileApprove = document.getElementById("pile-approve");
+const pileStatus = document.getElementById("pile-status");
+const pileQuiet = document.getElementById("pile-quiet");
+const reviewLine = document.getElementById("review-line");
+const reviewBank = document.getElementById("review-bank");
+const splitFlag = document.getElementById("split-flag");
+
+let pileData = { charges: [], reviews: [], alertCards: [] };
+let pileRows = [];
+let pileOpen = false;
+let pileBusy = false;
+// rows start unticked (Shawn, 2026-12-04): each approval is a deliberate
+// tick, unlike Due now, which starts ticked
+const pileTicked = new Set();
+const refundOpen = new Set(); // refund ids showing their S$ box
+let reviewingCharge = null; // the alert the log form is reviewing
+
+async function refreshPile() {
+  try {
+    pileData = await fetchPile();
+    const settled = await settleQuietly();
+    if (settled.refetch) pileData = await fetchPile();
+    if (settled.removed) await refresh(); // an entry left the ledger
+    renderPile();
+  } catch (error) {
+    showPileStatus(
+      isOffline(error)
+        ? "No connection — couldn't load the alerts to review."
+        : `Couldn't load the alerts to review: ${error.message}`,
+    );
+  }
+}
+
+// "Drop it for me": each matched cancellation is settled once, by
+// whichever phone sees it first. The other phone's attempt is refused by
+// the database and simply skipped.
+async function settleQuietly() {
+  const { settle } = pileView(pileData.charges, pileData.reviews, Date.now());
+  let removed = false;
+  for (const pair of settle) {
+    try {
+      const outcome = await settleReversal(pair.reversal.id, pair.charge.id);
+      if (outcome === "removed") removed = true;
+    } catch (error) {
+      if (isOffline(error)) throw error;
+      if (error.code !== "23505") console.warn("Couldn't settle a cancellation:", error.message);
+    }
+  }
+  return { refetch: settle.length > 0, removed };
+}
+
+function pileHistory() {
+  // the entry as it stands now, so a category changed after approval counts
+  const byId = new Map(expensesCache.map((e) => [e.id, e]));
+  const charges = new Map(pileData.charges.map((c) => [c.id, c]));
+  return pileData.reviews
+    .filter((r) => r.outcome === "approved" && r.expense_id != null)
+    .map((r) => ({
+      merchant: charges.get(r.charge_id)?.merchant,
+      category_id: byId.get(r.expense_id)?.category_id ?? null,
+      reviewed_at: r.reviewed_at,
+    }));
+}
+
+function startFor(charge, history = pileHistory()) {
+  const categoryId = categoryGuess(charge.merchant, history);
+  const live = categoriesCache.some((c) => c.id === categoryId);
+  return reviewStart(charge, {
+    categoryId: live ? categoryId : null,
+    cardId: cardGuess(charge, pileData.alertCards),
+  });
+}
+
+function renderPile() {
+  const view = pileView(pileData.charges, pileData.reviews, Date.now());
+  pileRows = view.rows;
+  const ids = new Set(pileRows.map((r) => r.charge.id));
+  for (const id of pileTicked) if (!ids.has(id)) pileTicked.delete(id);
+  for (const id of refundOpen) if (!ids.has(id)) refundOpen.delete(id);
+  if (reviewingCharge && !ids.has(reviewingCharge.id)) endReview();
+
+  const quiet = readerQuiet(pileData.charges, Date.now());
+  pileQuiet.hidden = !quiet;
+  pileCard.hidden = pileRows.length === 0 && pileStatus.hidden && !quiet;
+  if (pileRows.length === 0) pileOpen = false;
+  pileToggle.hidden = pileRows.length === 0;
+  pileToggle.setAttribute("aria-expanded", String(pileOpen));
+  pileBody.hidden = !pileOpen;
+  pileCount.textContent = String(pileRows.length);
+
+  const history = pileHistory();
+  pileList.replaceChildren(...pileRows.map((r) => pileRow(r, history)));
+  renderPileApprove();
+}
+
+pileToggle.addEventListener("click", () => {
+  pileOpen = !pileOpen;
+  renderPile();
+});
+
+const alertAmount = (c) =>
+  c.currency === "SGD" ? sgd.format(Number(c.amount)) : `${c.currency} ${Number(c.amount).toFixed(2)}`;
+const alertDay = (c) => (c.txn_date ? shortDateFmt.format(isoToDate(c.txn_date)) : "");
+const cardName = (id) => cardsCache.find((c) => c.id === id)?.name ?? null;
+const categoryName = (id) => categoriesCache.find((c) => c.id === id)?.name ?? null;
+
+// Everything from the bank goes in as textContent: shop names and the
+// bank's line come straight from email.
+function pileRow(item, history) {
+  const c = item.charge;
+  const row = el("div", "due-row");
+  const top = el("div", "due-top");
+  const left = el("div", "due-left");
+  const right = el("div", "due-right");
+  const links = el("div", "due-links");
+  const meta = el("div", "pile-meta");
+
+  if (item.type === "charge") {
+    const start = startFor(c, history);
+    const tick = document.createElement("label");
+    tick.className = "due-tick pile-tick";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.disabled = !canTick(start) || pileBusy;
+    box.checked = pileTicked.has(c.id) && canTick(start);
+    box.setAttribute("aria-label", `Approve ${c.merchant}`);
+    box.addEventListener("change", () => {
+      if (box.checked) pileTicked.add(c.id);
+      else pileTicked.delete(c.id);
+      renderPileApprove();
+    });
+    tick.append(box);
+    top.append(tick);
+
+    const parts = [alertDay(c), cardName(start.cardId) ?? "no Nest card"];
+    meta.append(parts.filter(Boolean).join(" · ") + " · ");
+    const ask =
+      start.amount == null ? "Edit to add the S$ amount"
+        : start.categoryId == null ? "Edit to pick a category"
+          : null;
+    meta.append(el("span", ask ? "pile-meta-ask" : "", ask ?? categoryName(start.categoryId)));
+    left.append(el("div", "due-name", c.merchant), meta);
+    links.append(
+      pileLink("Edit", () => beginReview(c)),
+      document.createTextNode(" · "),
+      pileLink("Delete", () => takeOff(c, "deleted"), "due-link-danger"),
+    );
+  } else if (item.type === "refund") {
+    left.append(el("div", "due-name", `Refund · ${c.merchant}`));
+    const where = item.target
+      ? `Takes it off the ${alertDay(item.target)} entry`
+      : item.waiting
+        ? "Its charge is still in this list: approve or delete that first"
+        : "No entry to take it off, so it goes in as money in";
+    left.append(el("div", "pile-meta", `${alertDay(c)} · ${where}`));
+    if (!item.waiting) links.append(pileLink("Apply", () => toggleRefund(c.id)), document.createTextNode(" · "));
+    links.append(pileLink("Dismiss", () => takeOff(c, "dismissed"), "due-link-danger"));
+  } else if (item.type === "reversal") {
+    left.append(
+      el("div", "due-name", `Cancelled · ${c.merchant}`),
+      el("div", "pile-meta", `${alertDay(c)} · No charge here to match it. If the charge was logged by hand, fix that entry, then dismiss.`),
+    );
+    links.append(pileLink("Dismiss", () => takeOff(c, "dismissed"), "due-link-danger"));
+  } else {
+    left.append(
+      el("div", "due-name", "An alert the reader couldn't read"),
+      el("p", "pile-bank", c.bank_line),
+      el("div", "pile-meta", "If it's a charge, log it by hand, then dismiss."),
+    );
+    links.append(pileLink("Dismiss", () => takeOff(c, "dismissed"), "due-link-danger"));
+  }
+
+  if (item.type !== "unread") right.append(el("div", "due-amt", alertAmount(c)));
+  right.append(links);
+  top.append(left, right);
+  row.append(top);
+  if (item.type === "refund" && refundOpen.has(c.id)) row.append(refundBox(item));
+  return row;
+}
+
+function pileLink(text, onClick, extra = "") {
+  const link = document.createElement("button");
+  link.type = "button";
+  link.className = `due-link ${extra}`.trim();
+  link.textContent = text;
+  link.disabled = pileBusy;
+  link.addEventListener("click", onClick);
+  return link;
+}
+
+function toggleRefund(id) {
+  if (refundOpen.has(id)) refundOpen.delete(id);
+  else refundOpen.add(id);
+  renderPile();
+}
+
+// The S$ the refund is worth: the alert's own amount in SGD; typed for a
+// foreign refund, since the bank credits it at its own rate.
+function refundBox(item) {
+  const c = item.charge;
+  const wrap = el("div", "pile-refund");
+  const input = document.createElement("input");
+  input.type = "text";
+  input.inputMode = "decimal";
+  input.placeholder = "S$";
+  input.setAttribute("aria-label", "Refund in S$");
+  if (c.currency === "SGD") input.value = Number(c.amount).toFixed(2);
+  const go = smallButton(item.target ? "Take it off" : "Log as money in", "btn-primary", async () => {
+    const value = evaluateAmount(input.value);
+    if (value === null || value <= 0) {
+      showPileStatus("Type the refund in S$, like 12.40.");
+      return;
+    }
+    await pileAction(async () => {
+      if (item.target) {
+        const outcome = await applyRefund(c.id, item.target.id, value);
+        return outcome === "removed" ? "Refund applied: the entry was the whole charge, so it's gone." : "Refund taken off its entry.";
+      }
+      await refundAsMoneyIn(c.id, {
+        amount: value,
+        date: c.txn_date,
+        whose: displayNameFor(currentUser) ?? "Both",
+        note: `Refund · ${c.merchant}`.slice(0, 200),
+      });
+      return "Refund logged as money in.";
+    }, { ledger: Boolean(item.target), inflows: !item.target });
+  });
+  wrap.append(input, go);
+  return wrap;
+}
+
+async function takeOff(charge, outcome) {
+  if (outcome === "deleted" && !window.confirm(`Take ${charge.merchant} (${alertAmount(charge)}) off the list without logging it?`)) return;
+  await pileAction(() => markReviewed(charge.id, outcome, currentUser?.id));
+}
+
+// One change at a time; afterwards the pile reloads, so both phones'
+// work shows. The other phone getting there first isn't a fault.
+async function pileAction(action, { ledger = false, inflows = false } = {}) {
+  if (pileBusy) return;
+  pileBusy = true;
+  showPileStatus(null);
+  renderPile();
+  let message = null;
+  try {
+    message = (await action()) ?? null;
+  } catch (error) {
+    message = isOffline(error)
+      ? "No connection — nothing changed."
+      : error.code === "23505"
+        ? "Already done on the other phone."
+        : `Couldn't do that: ${error.message}`;
+  }
+  pileBusy = false;
+  await refreshPile();
+  if (ledger) await refresh();
+  if (inflows) refreshInflows();
+  showPileStatus(message);
+  renderPile();
+}
+
+function showPileStatus(message) {
+  pileStatus.textContent = message ?? "";
+  pileStatus.hidden = !message;
+  if (message) pileCard.hidden = false;
+}
+
+function pileSelected() {
+  const history = pileHistory();
+  return pileRows.filter(
+    (r) => r.type === "charge" && pileTicked.has(r.charge.id) && canTick(startFor(r.charge, history)),
+  );
+}
+
+function renderPileApprove() {
+  if (pileBusy) return;
+  const selected = pileSelected();
+  pileApprove.hidden = !pileRows.some((r) => r.type === "charge");
+  pileApprove.disabled = selected.length === 0;
+  const history = pileHistory();
+  const total = sgd.format(
+    selected.reduce((sum, r) => sum + toCents(startFor(r.charge, history).amount), 0) / 100,
+  );
+  pileApprove.textContent =
+    selected.length === 0 ? "Tick what to approve" : `Approve ${selected.length} · ${total}`;
+}
+
+// Each ticked row is logged as it stands: the alert's amount, the guessed
+// category and card, paid by whoever approves. A possible duplicate (the
+// same amount logged by hand) asks first, and no stops the run.
+pileApprove.addEventListener("click", async () => {
+  const selected = pileSelected();
+  const paidBy = displayNameFor(currentUser);
+  if (selected.length === 0 || pileBusy) return;
+  if (!paidBy) {
+    showPileStatus("Your name isn't set on this login, so use Edit to approve.");
+    return;
+  }
+  const history = pileHistory();
+  let done = 0;
+  await pileAction(async () => {
+    for (const [i, r] of selected.entries()) {
+      pileApprove.textContent = `Approving ${i + 1} of ${selected.length}…`;
+      const start = startFor(r.charge, history);
+      const fields = {
+        amount: start.amount,
+        card_charged: null,
+        category_id: start.categoryId,
+        card_id: start.cardId,
+        paid_by: paidBy,
+        date: start.date,
+        note: start.note.slice(0, 200) || null,
+      };
+      const dupes = await findPossibleDuplicates(fields.amount, fields.date, null).catch(() => []);
+      if (dupes.length > 0 && !window.confirm(duplicateMessage(fields, dupes[0]))) {
+        return `Stopped at ${r.charge.merchant}, which looks logged already. ${done} approved, the rest are still here.`;
+      }
+      try {
+        await approvePendingCharge(r.charge.id, fields);
+      } catch (error) {
+        if (error.code !== "23505") throw error; // the other phone approved it: fine
+      }
+      pileTicked.delete(r.charge.id);
+      done += 1;
+    }
+    return null;
+  }, { ledger: true }).catch(() => {});
+});
+
+// ── reviewing one charge in the log form ──
+
+function beginReview(charge) {
+  const start = startFor(charge);
+  exitEditMode();
+  reviewingCharge = charge;
+  expenseForm.amount.value = start.amount ?? "";
+  resetSplit();
+  // in SGD the alert already says what the card was charged, so the
+  // amount box takes the share and the tick isn't needed
+  splitFlag.hidden = !isForeign(charge);
+  updateAmountPreview();
+  updateReviewLegend();
+  if (start.categoryId != null) expenseForm.category_id.value = String(start.categoryId);
+  setCardSelectValue(start.cardId);
+  const me = displayNameFor(currentUser);
+  if (me) expenseForm.paid_by.value = me;
+  expenseForm.date.value = start.date;
+  expenseForm.note.value = start.note.slice(0, 200);
+  resizeNote();
+  reviewBank.textContent = charge.bank_line;
+  reviewLine.hidden = false;
+  formTitle.textContent = "Review a charge";
+  submitBtn.textContent = "Approve";
+  cancelBtn.textContent = "Cancel review";
+  cancelBtn.hidden = false;
+  showFormStatus(null);
+  if (start.categoryId == null) showFormStatus("Pick a category: this shop is new to the list.");
+  glideTo(document.querySelector(".form-card"));
+}
+
+function endReview() {
+  reviewingCharge = null;
+  reviewLine.hidden = true;
+  splitFlag.hidden = false;
+  cancelBtn.textContent = "Cancel edit";
+}
+
+function updateReviewLegend() {
+  if (!reviewingCharge || isForeign(reviewingCharge)) return;
+  const charged = Number(reviewingCharge.amount);
+  const share = evaluateAmount(expenseForm.amount.value);
+  splitLegend.hidden = false;
+  splitLegend.textContent =
+    share === null || share === charged
+      ? `Card charged ${sgd.format(charged)}. For a group bill, change the amount to your share.`
+      : `Card charged ${sgd.format(charged)} · our expense ${sgd.format(share)}`;
+}
+
+// the "pick a category" ask has done its job once one is picked
+categorySelect.addEventListener("change", () => {
+  if (reviewingCharge) showFormStatus(null);
+});
+
+document.getElementById("review-claimed").addEventListener("click", () => {
+  expenseForm.amount.value = String(CLAIMED_BACK);
+  updateAmountPreview();
+  updateReviewLegend();
+});
 
 // ── recurring commitments (v1.14) ────────────────────────────────────
 // The gap this closes: subscriptions and premiums never get logged

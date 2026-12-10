@@ -335,3 +335,89 @@ export async function deleteInflow(id) {
   const { error } = await supabase.from("inflows").delete().eq("id", id);
   if (error) throw error;
 }
+
+// ── the bank-alert pile (release 2) ──────────────────────────────────
+// Alerts arrive from the bank-alerts function; the app only reads them.
+// Every change goes through a review: a plain add for delete/dismiss,
+// a database function for anything that touches the ledger.
+
+async function wholeTable(table, columns, order) {
+  return fetchAllPages(
+    async (from, to) => {
+      const { data, error } = await supabase
+        .from(table)
+        .select(columns)
+        .order(order, { ascending: true })
+        .range(from, to);
+      if (error) throw error;
+      return data;
+    },
+    { keyOf: (row) => row[order] },
+  );
+}
+
+export async function fetchPile() {
+  const [charges, reviews, alertCards] = await Promise.all([
+    wholeTable("pending_charges", "id, bank, kind, card_last4, currency, amount, merchant, txn_date, bank_line, emailed_at", "id"),
+    wholeTable("pending_reviews", "charge_id, outcome, expense_id, partner_id, reviewed_at", "charge_id"),
+    supabase.from("alert_cards").select("bank, card_last4, card_id, foreign_card_id").then(({ data, error }) => {
+      if (error) throw error;
+      return data;
+    }),
+  ]);
+  return { charges, reviews, alertCards };
+}
+
+export async function approvePendingCharge(chargeId, f) {
+  const { data, error } = await supabase.rpc("approve_pending_charge", {
+    p_charge_id: chargeId,
+    p_amount: f.amount,
+    p_card_charged: f.card_charged,
+    p_category_id: f.category_id,
+    p_card_id: f.card_id,
+    p_paid_by: f.paid_by,
+    p_date: f.date,
+    p_note: f.note,
+  });
+  if (error) throw error;
+  return data;
+}
+
+// outcome: 'deleted' (a charge taken off the pile) or 'dismissed'
+export async function markReviewed(chargeId, outcome, reviewedBy) {
+  const { error } = await supabase
+    .from("pending_reviews")
+    .insert({ charge_id: chargeId, outcome, reviewed_by: reviewedBy });
+  if (error) throw error;
+}
+
+export async function settleReversal(reversalId, chargeId) {
+  const { data, error } = await supabase.rpc("settle_reversal", {
+    p_reversal_id: reversalId,
+    p_charge_id: chargeId,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function applyRefund(refundId, chargeId, sgd) {
+  const { data, error } = await supabase.rpc("apply_refund", {
+    p_refund_id: refundId,
+    p_charge_id: chargeId,
+    p_sgd: sgd,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function refundAsMoneyIn(refundId, f) {
+  const { data, error } = await supabase.rpc("refund_as_money_in", {
+    p_refund_id: refundId,
+    p_amount: f.amount,
+    p_date: f.date,
+    p_whose: f.whose,
+    p_note: f.note,
+  });
+  if (error) throw error;
+  return data;
+}

@@ -1,0 +1,192 @@
+// The bank-alert pile (release 2): which alert rows to show, which pairs
+// to settle quietly, and what a review starts from. Pure, so the rules
+// Shawn set are tested in Node, not on the phones.
+//
+// Rules (Shawn, 2026-12-10):
+// - "Drop it for me": a cancellation that matches a charge exactly (card,
+//   currency, amount, shop) clears both quietly. If the charge was already
+//   approved, its ledger entry goes too (1A). Anything else shows (2A).
+// - Hold-prone shops wait a day before showing, so a same-day release
+//   clears first (3A). Tiny checks and repeats get no special rule (4A).
+// - A refund takes its amount off the entry it belongs to; with no entry,
+//   it is logged as money in (5B).
+// - Nothing is logged without a tick or an Approve.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const HOLD_WAIT_MS = DAY_MS;
+export const QUIET_WARN_MS = 2 * DAY_MS;
+
+// Shops that take a deposit first and release it later. Matched on the
+// bank's shop name, so the words are the ones card terminals print.
+const HOLD_PRONE = /\b(ev|charg\w*|hotel|resort|inn|esso|shell|caltex|spc|sinopec|petrol)\b/i;
+
+export function isHoldProne(merchant) {
+  return HOLD_PRONE.test(merchant ?? "");
+}
+
+const sameText = (a, b) => (a ?? "").trim().toUpperCase() === (b ?? "").trim().toUpperCase();
+
+// Grab prints a booking code after the name ("Grab* A-…") and wallets a
+// QR code, so the exact name never repeats. The key drops tokens that
+// look like codes: digits mixed with letters (two digits or more, so
+// "7-ELEVEN" survives) and long numbers.
+export function merchantKey(merchant) {
+  return (merchant ?? "")
+    .toUpperCase()
+    .split(/\s+/)
+    .map((token) => {
+      const digits = (token.match(/\d/g) ?? []).length;
+      const letters = /[A-Z]/.test(token);
+      if (!letters && digits >= 3) return "";
+      if (letters && digits >= 2) return token.replace(/[A-Z0-9-]*\d[A-Z0-9-]*$/, "");
+      return token;
+    })
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+}
+
+// A reversal's partner: the latest earlier charge on the same card, same
+// currency, amount and shop, not already paired with something else.
+function exactPartner(reversal, charges, claimed) {
+  let best = null;
+  for (const c of charges) {
+    if (c.kind !== "charge" || claimed.has(c.id)) continue;
+    if (c.bank !== reversal.bank || c.card_last4 !== reversal.card_last4) continue;
+    if (c.currency !== reversal.currency || Number(c.amount) !== Number(reversal.amount)) continue;
+    if (!sameText(c.merchant, reversal.merchant)) continue;
+    if (c.emailed_at > reversal.emailed_at) continue;
+    if (!best || c.emailed_at > best.emailed_at) best = c;
+  }
+  return best;
+}
+
+// A refund's entry: the latest earlier charge on the same card and shop,
+// in the same currency, at least as large as the refund.
+function refundTarget(refund, charges, reviews) {
+  let approved = null;
+  let waiting = null;
+  for (const c of charges) {
+    if (c.kind !== "charge") continue;
+    if (c.bank !== refund.bank || c.card_last4 !== refund.card_last4) continue;
+    if (c.currency !== refund.currency || Number(c.amount) < Number(refund.amount)) continue;
+    if (!sameText(c.merchant, refund.merchant) || c.emailed_at > refund.emailed_at) continue;
+    const review = reviews.get(c.id);
+    if (review?.outcome === "approved" && review.expense_id != null) {
+      if (!approved || c.emailed_at > approved.emailed_at) approved = c;
+    } else if (!review) {
+      if (!waiting || c.emailed_at > waiting.emailed_at) waiting = c;
+    }
+  }
+  return { approved, waiting };
+}
+
+// charges: every pending_charges row. reviews: every pending_reviews row.
+// Returns what to settle quietly and what to show, newest first.
+//   settle: [{ reversal, charge, outcome: "cleared" | "removed" }]
+//   rows:   [{ type: "charge" | "refund" | "reversal" | "unread", charge, target?, waiting? }]
+//   later:  hold-prone charges still inside their day's wait
+export function pileView(charges, reviewRows, now) {
+  const reviews = new Map(reviewRows.map((r) => [r.charge_id, r]));
+  // a charge already paired by an earlier reversal can't pair again
+  const claimed = new Set(reviewRows.map((r) => r.partner_id).filter((id) => id != null));
+  const ordered = [...charges].sort((a, b) => (a.emailed_at < b.emailed_at ? -1 : 1));
+  const settle = [];
+  const rows = [];
+  const settledCharges = new Set();
+
+  for (const r of ordered) {
+    if (r.kind !== "reversal" || reviews.has(r.id)) continue;
+    const charge = exactPartner(r, ordered, claimed);
+    const review = charge ? reviews.get(charge.id) : null;
+    // a charge from before the pile was logged by hand: its entry isn't
+    // linked, so the cancellation shows for a person to deal with
+    if (!charge || review?.outcome === "logged_before" || review?.outcome === "cleared") {
+      rows.push({ type: "reversal", charge: r });
+      continue;
+    }
+    claimed.add(charge.id);
+    settledCharges.add(charge.id);
+    const removes = review?.outcome === "approved" && review.expense_id != null;
+    settle.push({ reversal: r, charge, outcome: removes ? "removed" : "cleared" });
+  }
+
+  const later = [];
+  for (const c of ordered) {
+    if (reviews.has(c.id) || settledCharges.has(c.id)) continue;
+    if (c.kind === "charge") {
+      if (isHoldProne(c.merchant) && now - Date.parse(c.emailed_at) < HOLD_WAIT_MS) {
+        later.push(c);
+        continue;
+      }
+      rows.push({ type: "charge", charge: c });
+    } else if (c.kind === "refund") {
+      const { approved, waiting } = refundTarget(c, ordered, reviews);
+      rows.push({ type: "refund", charge: c, target: approved, waiting: approved ? null : waiting });
+    } else if (c.kind === "unread") {
+      rows.push({ type: "unread", charge: c });
+    }
+  }
+  rows.sort((a, b) => (a.charge.emailed_at < b.charge.emailed_at ? 1 : -1));
+  return { settle, rows, later };
+}
+
+// The category last approved for this shop, judged by the entry as it
+// stands now (an edit after approval counts). history: [{ merchant,
+// category_id, reviewed_at }].
+export function categoryGuess(merchant, history) {
+  const key = merchantKey(merchant);
+  if (!key) return null;
+  let best = null;
+  for (const h of history) {
+    if (h.category_id == null || merchantKey(h.merchant) !== key) continue;
+    if (!best || h.reviewed_at > best.reviewed_at) best = h;
+  }
+  return best?.category_id ?? null;
+}
+
+// The Nest card for an alert: the map's card, or its foreign-currency
+// card for anything not in SGD (the split Visa Signature).
+export function cardGuess(charge, alertCards) {
+  const entry = alertCards.find((a) => a.bank === charge.bank && a.card_last4 === charge.card_last4);
+  if (!entry) return null;
+  if (charge.currency !== "SGD" && entry.foreign_card_id != null) return entry.foreign_card_id;
+  return entry.card_id ?? null;
+}
+
+export const isForeign = (charge) => charge.currency !== "SGD";
+
+// What a review starts from. A foreign charge has no S$ amount until
+// someone types one (7A): the bank bills it later at its own rate.
+export function reviewStart(charge, { categoryId, cardId }) {
+  const foreign = isForeign(charge);
+  const amount = foreign ? null : Number(charge.amount);
+  const shop = (charge.merchant ?? "").trim();
+  return {
+    amount,
+    cardCharged: amount,
+    categoryId,
+    cardId,
+    date: charge.txn_date,
+    note: foreign ? `${shop} · ${charge.currency} ${Number(charge.amount).toFixed(2)}` : shop,
+  };
+}
+
+// A tick approves the row as it stands, so it needs everything a save
+// needs. A foreign charge or a new shop goes through Edit.
+export function canTick(start) {
+  return start.amount != null && start.categoryId != null;
+}
+
+// Claimed back (8A): one cent as the household's spend, the full charge
+// kept on the card, as with the clinic claims logged by hand.
+export const CLAIMED_BACK = 0.01;
+
+// Two days with no UOB alert means the reader may have stopped (10A).
+// Measured from the newest alert of any kind.
+export function readerQuiet(charges, now) {
+  let newest = null;
+  for (const c of charges) if (!newest || c.emailed_at > newest) newest = c.emailed_at;
+  if (!newest) return false;
+  return now - Date.parse(newest) > QUIET_WARN_MS;
+}
