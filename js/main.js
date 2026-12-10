@@ -29,6 +29,8 @@ import { isOffline, toCents } from "./helpers.js";
 import {
   pileView,
   categoryGuess,
+  categoryGuesses,
+  tickNeeds,
   cardGuess,
   reviewStart,
   canTick,
@@ -772,6 +774,10 @@ expenseForm.addEventListener("submit", async (event) => {
   // release 2: reviewing an SGD alert, the alert is the card charge and
   // the amount box holds the household's share
   const reviewed = reviewingCharge;
+  if (reviewed && expenseForm.category_id.value === "") {
+    showFormStatus("Pick a category first.");
+    return;
+  }
   if (reviewed && !isForeign(reviewed)) {
     const charged = Number(reviewed.amount);
     cardCharged = charged !== amount ? charged : null;
@@ -806,12 +812,7 @@ expenseForm.addEventListener("submit", async (event) => {
     if (reviewed) savedId = await approvePendingCharge(reviewed.id, fields);
     else if (editingId === null) savedId = await addExpense(fields);
     else await updateExpense(editingId, fields);
-    exitEditMode();
-    expenseForm.amount.value = "";
-    resetSplit();
-    expenseForm.note.value = "";
-    resizeNote();
-    updateAmountPreview();
+    clearExpenseForm();
     // show the month the entry landed in, so the save is always visible
     // even while browsing an older month
     dashDate = startOfMonth(new Date(fields.date + "T00:00:00"));
@@ -827,7 +828,7 @@ expenseForm.addEventListener("submit", async (event) => {
     showSavedJump(savedId, editingId === null ? fields : null);
   } catch (error) {
     if (reviewed && error.code === "23505") {
-      exitEditMode();
+      clearExpenseForm(); // its details must not sit there ready to log twice
       showFormStatus("Already approved on the other phone.");
       refresh();
       refreshPile();
@@ -852,14 +853,16 @@ function duplicateMessage(fields, dupe) {
   );
 }
 
-cancelBtn.addEventListener("click", () => {
+cancelBtn.addEventListener("click", clearExpenseForm);
+
+function clearExpenseForm() {
   exitEditMode();
   expenseForm.amount.value = "";
   resetSplit();
   expenseForm.note.value = "";
   resizeNote();
   updateAmountPreview();
-});
+}
 
 // ── group-bill split UI (v1.8.2) ─────────────────────────────────────
 // One checkbox, no second field: the live legend shows exactly what
@@ -2099,6 +2102,9 @@ let pileBusy = false;
 const pileTicked = new Set();
 const refundOpen = new Set(); // refund ids showing their S$ box
 let reviewingCharge = null; // the alert the log form is reviewing
+// cancellations the database refused to settle: shown, never hidden
+const settleFailed = new Set();
+let pileGuesses = new Map(); // shop → category, rebuilt each render
 
 async function refreshPile() {
   try {
@@ -2120,7 +2126,7 @@ async function refreshPile() {
 // whichever phone sees it first. The other phone's attempt is refused by
 // the database and simply skipped.
 async function settleQuietly() {
-  const { settle } = pileView(pileData.charges, pileData.reviews, Date.now());
+  const { settle } = pileView(pileData.charges, pileData.reviews, Date.now(), settleFailed);
   let removed = false;
   for (const pair of settle) {
     try {
@@ -2128,7 +2134,10 @@ async function settleQuietly() {
       if (outcome === "removed") removed = true;
     } catch (error) {
       if (isOffline(error)) throw error;
-      if (error.code !== "23505") console.warn("Couldn't settle a cancellation:", error.message);
+      if (error.code === "23505") continue; // the other phone settled it
+      // never hide a pair the database won't settle: both show instead
+      settleFailed.add(pair.reversal.id);
+      showPileStatus(`A cancelled charge at ${pair.charge.merchant} couldn't be cleared by itself, so it's listed for you.`);
     }
   }
   return { refetch: settle.length > 0, removed };
@@ -2147,8 +2156,8 @@ function pileHistory() {
     }));
 }
 
-function startFor(charge, history = pileHistory()) {
-  const categoryId = categoryGuess(charge.merchant, history);
+function startFor(charge) {
+  const categoryId = categoryGuess(charge.merchant, pileGuesses);
   const live = categoriesCache.some((c) => c.id === categoryId);
   return reviewStart(charge, {
     categoryId: live ? categoryId : null,
@@ -2157,12 +2166,18 @@ function startFor(charge, history = pileHistory()) {
 }
 
 function renderPile() {
-  const view = pileView(pileData.charges, pileData.reviews, Date.now());
+  const view = pileView(pileData.charges, pileData.reviews, Date.now(), settleFailed);
   pileRows = view.rows;
+  pileGuesses = categoryGuesses(pileHistory());
   const ids = new Set(pileRows.map((r) => r.charge.id));
   for (const id of pileTicked) if (!ids.has(id)) pileTicked.delete(id);
   for (const id of refundOpen) if (!ids.has(id)) refundOpen.delete(id);
-  if (reviewingCharge && !ids.has(reviewingCharge.id)) endReview();
+  if (reviewingCharge && !ids.has(reviewingCharge.id)) {
+    // dealt with elsewhere (the other phone, a tick, a cancellation): the
+    // form must not keep offering to log it
+    clearExpenseForm();
+    showFormStatus("That charge was dealt with already, so the review closed.");
+  }
 
   const quiet = readerQuiet(pileData.charges, Date.now());
   pileQuiet.hidden = !quiet;
@@ -2173,8 +2188,7 @@ function renderPile() {
   pileBody.hidden = !pileOpen;
   pileCount.textContent = String(pileRows.length);
 
-  const history = pileHistory();
-  pileList.replaceChildren(...pileRows.map((r) => pileRow(r, history)));
+  pileList.replaceChildren(...pileRows.map(pileRow));
   renderPileApprove();
 }
 
@@ -2191,7 +2205,7 @@ const categoryName = (id) => categoriesCache.find((c) => c.id === id)?.name ?? n
 
 // Everything from the bank goes in as textContent: shop names and the
 // bank's line come straight from email.
-function pileRow(item, history) {
+function pileRow(item) {
   const c = item.charge;
   const row = el("div", "due-row");
   const top = el("div", "due-top");
@@ -2201,7 +2215,7 @@ function pileRow(item, history) {
   const meta = el("div", "pile-meta");
 
   if (item.type === "charge") {
-    const start = startFor(c, history);
+    const start = startFor(c);
     const tick = document.createElement("label");
     tick.className = "due-tick pile-tick";
     const box = document.createElement("input");
@@ -2219,10 +2233,7 @@ function pileRow(item, history) {
 
     const parts = [alertDay(c), cardName(start.cardId) ?? "no Nest card"];
     meta.append(parts.filter(Boolean).join(" · ") + " · ");
-    const ask =
-      start.amount == null ? "Edit to add the S$ amount"
-        : start.categoryId == null ? "Edit to pick a category"
-          : null;
+    const ask = tickNeeds(start);
     meta.append(el("span", ask ? "pile-meta-ask" : "", ask ?? categoryName(start.categoryId)));
     left.append(el("div", "due-name", c.merchant), meta);
     links.append(
@@ -2234,9 +2245,11 @@ function pileRow(item, history) {
     left.append(el("div", "due-name", `Refund · ${c.merchant}`));
     const where = item.target
       ? `Takes it off the ${alertDay(item.target)} entry`
-      : item.waiting
-        ? "Its charge is still in this list: approve or delete that first"
-        : "No entry to take it off, so it goes in as money in";
+      : item.waitingHeld
+        ? "Its charge shows here after a day's wait: approve that first"
+        : item.waiting
+          ? "Its charge is still in this list: approve or delete that first"
+          : "No entry to take it off, so it goes in as money in";
     left.append(el("div", "pile-meta", `${alertDay(c)} · ${where}`));
     if (!item.waiting) links.append(pileLink("Apply", () => toggleRefund(c.id)), document.createTextNode(" · "));
     links.append(pileLink("Dismiss", () => takeOff(c, "dismissed"), "due-link-danger"));
@@ -2351,9 +2364,8 @@ function showPileStatus(message) {
 }
 
 function pileSelected() {
-  const history = pileHistory();
   return pileRows.filter(
-    (r) => r.type === "charge" && pileTicked.has(r.charge.id) && canTick(startFor(r.charge, history)),
+    (r) => r.type === "charge" && pileTicked.has(r.charge.id) && canTick(startFor(r.charge)),
   );
 }
 
@@ -2362,9 +2374,8 @@ function renderPileApprove() {
   const selected = pileSelected();
   pileApprove.hidden = !pileRows.some((r) => r.type === "charge");
   pileApprove.disabled = selected.length === 0;
-  const history = pileHistory();
   const total = sgd.format(
-    selected.reduce((sum, r) => sum + toCents(startFor(r.charge, history).amount), 0) / 100,
+    selected.reduce((sum, r) => sum + toCents(startFor(r.charge).amount), 0) / 100,
   );
   pileApprove.textContent =
     selected.length === 0 ? "Tick what to approve" : `Approve ${selected.length} · ${total}`;
@@ -2381,12 +2392,14 @@ pileApprove.addEventListener("click", async () => {
     showPileStatus("Your name isn't set on this login, so use Edit to approve.");
     return;
   }
-  const history = pileHistory();
   let done = 0;
+  // entries this run made can't be duplicates of the next charge: two
+  // identical coffees on one day are two charges
+  const madeNow = new Set();
   await pileAction(async () => {
     for (const [i, r] of selected.entries()) {
       pileApprove.textContent = `Approving ${i + 1} of ${selected.length}…`;
-      const start = startFor(r.charge, history);
+      const start = startFor(r.charge);
       const fields = {
         amount: start.amount,
         card_charged: null,
@@ -2396,17 +2409,22 @@ pileApprove.addEventListener("click", async () => {
         date: start.date,
         note: start.note.slice(0, 200) || null,
       };
-      const dupes = await findPossibleDuplicates(fields.amount, fields.date, null).catch(() => []);
+      const dupes = (await findPossibleDuplicates(fields.amount, fields.date, null).catch(() => []))
+        .filter((d) => !madeNow.has(d.id));
       if (dupes.length > 0 && !window.confirm(duplicateMessage(fields, dupes[0]))) {
         return `Stopped at ${r.charge.merchant}, which looks logged already. ${done} approved, the rest are still here.`;
       }
       try {
-        await approvePendingCharge(r.charge.id, fields);
+        madeNow.add(await approvePendingCharge(r.charge.id, fields));
+        done += 1;
       } catch (error) {
-        if (error.code !== "23505") throw error; // the other phone approved it: fine
+        if (error.code !== "23505") {
+          error.message = `${error.message}${done > 0 ? ` (${done} approved before that)` : ""}`;
+          throw error;
+        }
+        // the other phone approved it first: nothing to do
       }
       pileTicked.delete(r.charge.id);
-      done += 1;
     }
     return null;
   }, { ledger: true }).catch(() => {});
@@ -2418,14 +2436,23 @@ function beginReview(charge) {
   const start = startFor(charge);
   exitEditMode();
   reviewingCharge = charge;
-  expenseForm.amount.value = start.amount ?? "";
+  expenseForm.amount.value = start.amount == null ? "" : start.amount.toFixed(2);
   resetSplit();
   // in SGD the alert already says what the card was charged, so the
   // amount box takes the share and the tick isn't needed
   splitFlag.hidden = !isForeign(charge);
   updateAmountPreview();
   updateReviewLegend();
+  // no guess: an empty choice, so Approve can't quietly take whatever
+  // category the form last held
   if (start.categoryId != null) expenseForm.category_id.value = String(start.categoryId);
+  else {
+    const ask = new Option("Pick a category", "");
+    ask.dataset.temp = "1";
+    ask.disabled = true;
+    categorySelect.prepend(ask);
+    categorySelect.value = "";
+  }
   setCardSelectValue(start.cardId);
   const me = displayNameFor(currentUser);
   if (me) expenseForm.paid_by.value = me;
@@ -2445,6 +2472,7 @@ function beginReview(charge) {
 
 function endReview() {
   reviewingCharge = null;
+  categorySelect.querySelector("option[data-temp]")?.remove();
   reviewLine.hidden = true;
   splitFlag.hidden = false;
   cancelBtn.textContent = "Cancel edit";
@@ -2463,7 +2491,9 @@ function updateReviewLegend() {
 
 // the "pick a category" ask has done its job once one is picked
 categorySelect.addEventListener("change", () => {
-  if (reviewingCharge) showFormStatus(null);
+  if (!reviewingCharge) return;
+  categorySelect.querySelector("option[data-temp]")?.remove();
+  showFormStatus(null);
 });
 
 document.getElementById("review-claimed").addEventListener("click", () => {

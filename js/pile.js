@@ -24,7 +24,11 @@ export function isHoldProne(merchant) {
   return HOLD_PRONE.test(merchant ?? "");
 }
 
-const sameText = (a, b) => (a ?? "").trim().toUpperCase() === (b ?? "").trim().toUpperCase();
+// Trims spaces only, as Postgres btrim does in settle_reversal and
+// apply_refund: the two must agree, or the database refuses a pair the
+// app matched.
+const shopText = (s) => (s ?? "").replace(/^ +| +$/g, "").toUpperCase();
+const sameText = (a, b) => shopText(a) === shopText(b);
 
 // Grab prints a booking code after the name ("Grab* A-…") and wallets a
 // QR code, so the exact name never repeats. The key drops tokens that
@@ -63,7 +67,7 @@ function exactPartner(reversal, charges, claimed) {
 
 // A refund's entry: the latest earlier charge on the same card and shop,
 // in the same currency, at least as large as the refund.
-function refundTarget(refund, charges, reviews) {
+function refundTarget(refund, charges, reviews, settled) {
   let approved = null;
   let waiting = null;
   for (const c of charges) {
@@ -74,7 +78,7 @@ function refundTarget(refund, charges, reviews) {
     const review = reviews.get(c.id);
     if (review?.outcome === "approved" && review.expense_id != null) {
       if (!approved || c.emailed_at > approved.emailed_at) approved = c;
-    } else if (!review) {
+    } else if (!review && !settled.has(c.id)) {
       if (!waiting || c.emailed_at > waiting.emailed_at) waiting = c;
     }
   }
@@ -82,11 +86,14 @@ function refundTarget(refund, charges, reviews) {
 }
 
 // charges: every pending_charges row. reviews: every pending_reviews row.
+// unsettled: ids of cancellations the database refused to settle; they
+// and their charges show instead, so nothing vanishes unlogged.
 // Returns what to settle quietly and what to show, newest first.
 //   settle: [{ reversal, charge, outcome: "cleared" | "removed" }]
-//   rows:   [{ type: "charge" | "refund" | "reversal" | "unread", charge, target?, waiting? }]
+//   rows:   [{ type: "charge" | "refund" | "reversal" | "unread", charge,
+//              target?, waiting?, waitingHeld? }]
 //   later:  hold-prone charges still inside their day's wait
-export function pileView(charges, reviewRows, now) {
+export function pileView(charges, reviewRows, now, unsettled = new Set()) {
   const reviews = new Map(reviewRows.map((r) => [r.charge_id, r]));
   // a charge already paired by an earlier reversal can't pair again
   const claimed = new Set(reviewRows.map((r) => r.partner_id).filter((id) => id != null));
@@ -101,7 +108,7 @@ export function pileView(charges, reviewRows, now) {
     const review = charge ? reviews.get(charge.id) : null;
     // a charge from before the pile was logged by hand: its entry isn't
     // linked, so the cancellation shows for a person to deal with
-    if (!charge || review?.outcome === "logged_before" || review?.outcome === "cleared") {
+    if (!charge || unsettled.has(r.id) || review?.outcome === "logged_before" || review?.outcome === "cleared") {
       rows.push({ type: "reversal", charge: r });
       continue;
     }
@@ -121,8 +128,16 @@ export function pileView(charges, reviewRows, now) {
       }
       rows.push({ type: "charge", charge: c });
     } else if (c.kind === "refund") {
-      const { approved, waiting } = refundTarget(c, ordered, reviews);
-      rows.push({ type: "refund", charge: c, target: approved, waiting: approved ? null : waiting });
+      const { approved, waiting } = refundTarget(c, ordered, reviews, settledCharges);
+      const pending = approved ? null : waiting;
+      rows.push({
+        type: "refund",
+        charge: c,
+        target: approved,
+        waiting: pending,
+        // its charge is in its day's wait, so not on screen yet
+        waitingHeld: pending != null && later.includes(pending),
+      });
     } else if (c.kind === "unread") {
       rows.push({ type: "unread", charge: c });
     }
@@ -131,18 +146,22 @@ export function pileView(charges, reviewRows, now) {
   return { settle, rows, later };
 }
 
-// The category last approved for this shop, judged by the entry as it
+// The category last approved for each shop, judged by the entry as it
 // stands now (an edit after approval counts). history: [{ merchant,
-// category_id, reviewed_at }].
-export function categoryGuess(merchant, history) {
-  const key = merchantKey(merchant);
-  if (!key) return null;
-  let best = null;
+// category_id, reviewed_at }]. Built once a render; categoryGuess reads it.
+export function categoryGuesses(history) {
+  const latest = new Map();
   for (const h of history) {
-    if (h.category_id == null || merchantKey(h.merchant) !== key) continue;
-    if (!best || h.reviewed_at > best.reviewed_at) best = h;
+    const key = merchantKey(h.merchant);
+    if (!key || h.category_id == null) continue;
+    const seen = latest.get(key);
+    if (!seen || h.reviewed_at > seen.reviewed_at) latest.set(key, h);
   }
-  return best?.category_id ?? null;
+  return new Map([...latest].map(([key, h]) => [key, h.category_id]));
+}
+
+export function categoryGuess(merchant, guesses) {
+  return guesses.get(merchantKey(merchant)) ?? null;
 }
 
 // The Nest card for an alert: the map's card, or its foreign-currency
@@ -173,9 +192,30 @@ export function reviewStart(charge, { categoryId, cardId }) {
 }
 
 // A tick approves the row as it stands, so it needs everything a save
-// needs. A foreign charge or a new shop goes through Edit.
+// needs. A foreign charge, a new shop or an unmapped card goes through Edit.
 export function canTick(start) {
-  return start.amount != null && start.categoryId != null;
+  return start.amount != null && start.categoryId != null && start.cardId != null;
+}
+
+// What a row lacks before it can be ticked, in the order Edit asks for it.
+export function tickNeeds(start) {
+  if (start.amount == null) return "Edit to add the S$ amount";
+  if (start.categoryId == null) return "Edit to pick a category";
+  if (start.cardId == null) return "Edit to pick a card";
+  return null;
+}
+
+// A refund off a group bill comes off the household's share in
+// proportion: the share was a fraction of the charge, so it stays that
+// fraction of what's left. Mirrors apply_refund. Amounts in dollars;
+// returns null when the refund takes the whole charge (the entry goes).
+export function afterRefund({ amount, card_charged }, refund) {
+  const charged = Number(card_charged ?? amount);
+  if (refund >= charged) return null;
+  const left = charged - refund;
+  const share = Math.max(Math.round((Number(amount) * left) / charged * 100) / 100, 0.01);
+  const card = card_charged == null ? null : Math.round(left * 100) / 100;
+  return { amount: share, card_charged: card === share ? null : card };
 }
 
 // Claimed back (8A): one cent as the household's spend, the full charge

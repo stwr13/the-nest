@@ -5,6 +5,9 @@ import {
   merchantKey,
   isHoldProne,
   categoryGuess,
+  categoryGuesses,
+  tickNeeds,
+  afterRefund,
   cardGuess,
   reviewStart,
   canTick,
@@ -222,10 +225,11 @@ test("category guess: the latest approval for the same shop (9A)", () => {
     { merchant: "Grab* A-BBBB2222", category_id: 2, reviewed_at: "2026-12-11T05:00:00Z" },
     { merchant: "SAMPLE GROCER", category_id: 3, reviewed_at: "2026-12-11T09:00:00Z" },
   ];
-  assert.equal(categoryGuess("Grab* A-CCCC3333", history), 2);
-  assert.equal(categoryGuess("SAMPLE GROCER", history), 3);
-  assert.equal(categoryGuess("NEW SHOP", history), null);
-  assert.equal(categoryGuess(null, history), null);
+  const guesses = categoryGuesses(history);
+  assert.equal(categoryGuess("Grab* A-CCCC3333", guesses), 2);
+  assert.equal(categoryGuess("SAMPLE GROCER", guesses), 3);
+  assert.equal(categoryGuess("NEW SHOP", guesses), null);
+  assert.equal(categoryGuess(null, guesses), null);
 });
 
 test("card guess: the map, with the foreign card for other currencies", () => {
@@ -248,6 +252,11 @@ test("review start: SGD fills the amount; foreign leaves it blank with the amoun
   assert.equal(cny.note, "SAMPLE GROCER · CNY 45.00");
   assert.ok(!canTick(cny));
   assert.ok(!canTick(reviewStart(row(), { categoryId: null, cardId: 13 })));
+  assert.ok(!canTick(reviewStart(row(), { categoryId: 3, cardId: null })));
+  assert.equal(tickNeeds(cny), "Edit to add the S$ amount");
+  assert.equal(tickNeeds(reviewStart(row(), { categoryId: null, cardId: 13 })), "Edit to pick a category");
+  assert.equal(tickNeeds(reviewStart(row(), { categoryId: 3, cardId: null })), "Edit to pick a card");
+  assert.equal(tickNeeds(sgd), null);
 });
 
 test("the reader is quiet after two days with no alert (10A)", () => {
@@ -255,4 +264,52 @@ test("the reader is quiet after two days with no alert (10A)", () => {
   assert.ok(readerQuiet(charges, Date.parse("2026-12-11T11:00:01+00:00")));
   assert.ok(!readerQuiet(charges, Date.parse("2026-12-11T10:59:59+00:00")));
   assert.ok(!readerQuiet([], NOW));
+});
+
+test("a pair the database refused to settle shows, charge and cancellation both", () => {
+  const c = row();
+  const r = row({ kind: "reversal", emailed_at: "2026-12-11T02:01:00+00:00" });
+  const view = pileView([c, r], [], NOW, new Set([r.id]));
+  assert.equal(view.settle.length, 0);
+  assert.deepEqual(types(view), [`reversal:${r.id}`, `charge:${c.id}`]);
+});
+
+test("shop names pair the way Postgres btrim does: spaces only", () => {
+  const c = row({ merchant: "SAMPLE CLINIC\u00a0" });
+  const r = row({ kind: "reversal", merchant: "SAMPLE CLINIC", emailed_at: "2026-12-11T02:01:00+00:00" });
+  assert.equal(pileView([c, r], [], NOW).settle.length, 0);
+});
+
+test("a refund whose charge is in its hold wait says so", () => {
+  const c = row({ merchant: "SAMPLE HOTEL", amount: "200.00", emailed_at: "2026-12-11T02:00:00+00:00" });
+  const f = row({ kind: "refund", merchant: "SAMPLE HOTEL", amount: "50.00", emailed_at: "2026-12-11T03:00:00+00:00" });
+  const refund = pileView([c, f], [], NOW).rows.find((r) => r.type === "refund");
+  assert.equal(refund.waiting.id, c.id);
+  assert.equal(refund.waitingHeld, true);
+});
+
+test("a refund never waits on a charge being cleared by its cancellation", () => {
+  const c = row({ amount: "40.00" });
+  const r = row({ kind: "reversal", amount: "40.00", emailed_at: "2026-12-11T02:01:00+00:00" });
+  const f = row({ kind: "refund", amount: "10.00", emailed_at: "2026-12-11T02:02:00+00:00" });
+  const refund = pileView([c, r, f], [], NOW).rows.find((x) => x.type === "refund");
+  assert.equal(refund.waiting, null);
+});
+
+test("a refund off a plain entry comes off the amount", () => {
+  assert.deepEqual(afterRefund({ amount: "45.00", card_charged: null }, 20), { amount: 25, card_charged: null });
+});
+
+test("a refund off a group bill shrinks the share in proportion", () => {
+  // card 100, share 25; 20 back → card 80, share 20
+  assert.deepEqual(afterRefund({ amount: "25.00", card_charged: "100.00" }, 20), { amount: 20, card_charged: 80 });
+});
+
+test("a refund of the whole charge takes the entry out", () => {
+  assert.equal(afterRefund({ amount: "25.00", card_charged: "100.00" }, 100), null);
+  assert.equal(afterRefund({ amount: "12.00", card_charged: null }, 12), null);
+});
+
+test("a refund never leaves less than a cent", () => {
+  assert.deepEqual(afterRefund({ amount: "0.01", card_charged: "50.00" }, 49), { amount: 0.01, card_charged: 1 });
 });

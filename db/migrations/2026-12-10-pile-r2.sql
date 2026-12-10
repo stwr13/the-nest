@@ -175,8 +175,10 @@ $$;
 -- ── refunds ─────────────────────────────────────────────────────────
 
 -- p_sgd: the refund in S$ (typed for a foreign refund). A refund as large
--- as the card charge takes the entry out; a smaller one comes off both
--- the household's share and the card charge, never below one cent.
+-- as the card charge takes the entry out. A smaller one comes off the card
+-- charge, and the household's share shrinks in proportion (a group bill's
+-- share stays the same fraction of what's left), never below one cent.
+-- js/pile.js afterRefund does the same sums and is tested.
 -- Returns 'removed' or 'reduced'.
 create or replace function public.apply_refund(p_refund_id bigint, p_charge_id bigint, p_sgd numeric)
 returns text
@@ -217,8 +219,8 @@ begin
     return 'removed';
   end if;
 
-  new_amount := greatest(e.amount - p_sgd, 0.01);
-  new_charged := case when e.card_charged is null then null else e.card_charged - p_sgd end;
+  new_amount := greatest(round(e.amount * (charged - p_sgd) / charged, 2), 0.01);
+  new_charged := case when e.card_charged is null then null else charged - p_sgd end;
   if new_charged = new_amount then new_charged := null; end if;
   update public.expenses set amount = new_amount, card_charged = new_charged where id = e.id;
   insert into public.pending_reviews (charge_id, outcome, expense_id, partner_id, reviewed_by)
