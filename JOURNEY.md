@@ -1941,3 +1941,69 @@ deploy. The function answers a visit with "POST only" and a wrong
 secret with "forbidden". The reader saved and ran once by hand in
 Google's runtime without error; its manifest is unchanged. Supabase has
 maintenance on 15 Dec, 22:15–23:15: the reader will retry through it.
+
+## 2026-12-10 (v1.30.0) — Bank-alert pile, release 2: To review on Money (`e183436`, `78e5409`)
+
+Locked with "Ok let's go"; live data and push on Shawn's "Go". UOB
+hand-logging stops from here.
+
+What shipped:
+
+- **To review**, above Due now on Money, folded to one line. Each UOB
+  alert shows shop, date, card and a guessed category. Rows start
+  unticked; a tick approves a row as it stands, and only a row with an
+  amount, category and card can be ticked. Paid by is whoever approves.
+- **Edit** opens the log form as "Review a charge", with the bank's line
+  on top and a Claimed back link (one cent, the full charge kept on the
+  card). For an SGD alert the alert is the card charge, so typing a share
+  records a group bill with no tick needed. A foreign charge starts with
+  no S$ amount and the foreign figure in the note. A new shop has no
+  category until one is picked. Approve glides back to the list.
+- **"Drop it for me":** a cancellation that matches a charge exactly
+  (card, currency, amount, shop) clears both quietly, and takes out the
+  entry if it was already approved (Shawn's 1A). Anything else shows to
+  dismiss. Hold-prone shops (EV charging, hotels, petrol) wait a day.
+- **Refunds** come off their entry; on a group bill the share shrinks in
+  proportion. With no entry, a refund goes in as money in.
+- **A warning** shows if no UOB alert has come for two days.
+- Shop names and the bank's line are drawn as plain text, never HTML.
+
+Database (`db/migrations/2026-12-10-pile-r2.sql`, run before the push):
+`pending_reviews`, `alert_cards` and four functions. The alerts function
+gets nothing new and still only adds rows. Two functions run with the
+owner's rights, because the ledger lets each person change only their
+own entries and a cancellation can land on the other person's; each
+checks the alert pair before touching the one entry linked to it. All
+185 alerts already in the table were marked logged before, except one
+transit charge from that morning that had no entry, left to show in the
+pile. The card map rows and the exact SQL are in a vault note, not here.
+Checked afterwards: logged-out callers reach none of it, row security is
+on, and service_role has no update or delete on the alerts.
+
+Found on the way: UOB writes every Grab charge as "Grab*" plus a booking
+code, so food and rides look the same; the category guess keys on the
+shop with codes stripped and follows the last approval. The dashboard's
+results grid draws only the rows on screen; a card list read from it
+looked short, and a count corrected it. PPV's two S$600 tracks (mobile
+contactless, selected online) were checked against UOB's terms; PPV
+alerts start on Mobile tap.
+
+The code review at medium found ten things, all fixed before the push:
+a pair the database refuses now shows instead of vanishing; shop names
+trim the way Postgres does; a review closes and clears when its charge
+is dealt with elsewhere, so it can't be logged twice; a new shop's
+category must be picked; ticking needs a card; group-bill refunds are
+proportional; a refund waiting on a held charge says so; bulk approve
+doesn't flag its own entries as duplicates; guesses are built once a
+render; the amount shows two decimals.
+
+Checked in a phone-width preview on sample data with a fake backend:
+tick and approve, a group bill at half, Claimed back, a foreign charge,
+delete and dismiss, a matched cancellation clearing, a hold waiting, and
+a review closing when its charge goes. 198/198 tests (36 new). Version
+1.30.0. Snapshot, sample data:
+`docs/snapshots/2026-12-10-v1.30.0-review-pile-sample-data.png`.
+
+Watch, costing nothing: whether the guesses hold up (Grab especially);
+the first real cancellation and refund; and whether both of them clear
+the pile daily.

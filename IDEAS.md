@@ -14,7 +14,7 @@ session instead).
 
 ## Open decisions — board as of 2026-12-10 (resume here)
 
-Live app is **v1.29.0**: the daily screens protected (v1.19), Overview in
+Live app is **v1.30.0**: the daily screens protected (v1.19), Overview in
 place of the Recurring tab (v1.20), ten categories instead of eighteen,
 Recurring items editable from Overview (v1.21), the repairs from a full
 review (v1.22), tick boxes in Due now with tighter Running rows (v1.23),
@@ -22,7 +22,8 @@ money in (v1.24), a $ shortcut to it in the header (v1.25), the whole
 ledger loaded, the idea box retired, a bills-only tick on cards and a
 monthly backup inside Supabase (v1.26), Month by month in place of
 Year ahead (v1.27), 📋 to the Ledger with shorter card rows (v1.28), and
-a category's entries from Money with 🧮 to the month (v1.29).
+a category's entries from Money with 🧮 to the month (v1.29), and the
+bank-alert pile, To review, on Money (v1.30).
 Scope and rules are in SPEC.md. No next ship is locked.
 
 **LOCKED 2026-12-04: bank alerts into a pile to confirm.** Shawn:
@@ -31,8 +32,9 @@ another). **Release 1 shipped and live 2026-12-04** (JOURNEY entry):
 the UOB reader fills `pending_charges`; the app is unchanged and
 hand-logging carries on. **The five-day check passed 2026-12-09**, and
 **the security review's three fixes went live 2026-12-10** (both in
-JOURNEY). **Next: release 2 in a fresh session.** UOB hand-logging
-carries on until release 2 is live. The reversal and hold rule is now
+JOURNEY). **Release 2 shipped and live 2026-12-10, v1.30.0** (JOURNEY):
+UOB hand-logging stopped that evening. **Next: release 3, pop-ups on
+both phones, in a fresh session.** The reversal and hold rule is now
 his word ("Drop it for me", below); its edge cases are the first thing
 to settle in that session. For release 2:
 the rows from before it goes live are check rows, already logged by
@@ -250,6 +252,50 @@ reversal for a different amount; a hold that is never reversed (the
 14 Nov EV charge); and whether tiny card checks and identical charges
 minutes apart are dropped or flagged (a double charge is a real
 charge).
+
+**Release 2 LOCKED 2026-12-10: "Ok let's go"; shipped the same day** (Opus, as locked for all
+four releases). Shawn's answers
+to the edge cases ("1A 2A 3A 4A 5B"):
+1. **Reversal after approval: the app removes that ledger entry
+   quietly.** His pick over the one-tap row offered as the safer route.
+2. **Only exact matches clear quietly** (same card, amount, shop). A
+   reversal with no exact partner shows in the pile as "UOB cancelled
+   $X at shop" to dismiss.
+3. **Hold-prone merchants (EV chargers, hotels, petrol) wait a day**
+   before showing; a hold never reversed then shows like any charge, to
+   approve or delete.
+4. **No special rule for tiny checks or near-identical charges.** They
+   show as normal charges; a check usually reverses and clears itself.
+5. **A refund reduces the original entry** when a match is found;
+   otherwise it is logged as money in.
+
+Answered the same day ("6A 7A 8A 9A 10A 11A"):
+6. **Rows from before go-live are marked already logged** and never
+   shown, the 28 Nov `unread` row included.
+7. **A foreign charge's S$ amount starts blank**; Approve stays off
+   until it's filled. The foreign amount goes in the note, the card
+   defaults to Overseas.
+8. **A Claimed back button**: one cent, full charge kept on the card.
+9. **Category guess = the last approval for the same shop**, blank for
+   a new shop. Shawn's caveat: one shop can mean different categories
+   (Grab is food or a ride; a gift or blessing at a usual shop). So the
+   guess is only a default: each row shows it before the tick, and
+   Edit changes it. Before building, check in real alerts whether
+   UOB's shop name tells GrabFood from a Grab ride.
+10. **The two-day no-alert warning ships in release 2.**
+11. **Both database changes**: review state in the database (the
+   function stays add-only) and the card map with the split-card
+   defaults. SQL and undo shown before anything runs.
+
+Card map, settled 2026-12-10 at the preview: every UOB card maps to its
+existing Nest card. PPV goes to Mobile tap (Shawn: its 4 mpd runs on
+two tracks, mobile tap and online), PRVI and KrisFlyer to their own
+cards ("usually more PRVI"); the retired Solitaire maps to none. The
+digits are in the vault note, not here.
+
+Group bills: the alert amount is the card charge, and the amount field
+takes the share (explained to Shawn the same day). The tick approves
+the row as it stands, so a group bill goes through Edit first.
 
 **Shipped 2026-12-03, v1.29: tap a category, see its entries; 🧮 to the
 month.** Shawn's ask (2026-11-30): "once I click into the categories
