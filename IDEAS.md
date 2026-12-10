@@ -32,12 +32,13 @@ the UOB reader fills `pending_charges`; the app is unchanged and
 hand-logging carries on. **The five-day check passed 2026-12-09**, and
 **the security review's three fixes went live 2026-12-10** (both in
 JOURNEY). **Next: release 2 in a fresh session.** UOB hand-logging
-carries on until release 2 is live. First question for Shawn in that
-session: the reversal and hold rule below. For release 2:
+carries on until release 2 is live. The reversal and hold rule is now
+his word ("Drop it for me", below); its edge cases are the first thing
+to settle in that session. For release 2:
 the rows from before it goes live are check rows, already logged by
 hand, so the pile must not show them as new; the card map (last four →
 card row, with the split-card defaults) has to live in the database,
-not the repo; the reversal rule below still waits for his word; shop
+not the repo; cancelled charges and holds are dropped quietly (below); shop
 names and the bank's line come straight from email, so the app must show
 them as plain text, never as HTML; and one 28 Nov row is `unread` from the
 under-a-dollar bug fixed 2026-12-05.
@@ -236,10 +237,19 @@ matching needs a wider window for them. A one-cent entry is a charge
 claimed back (Shawn confirmed 2026-12-04). No figures here; the repo
 is public.
 
-Proposed, awaiting his word: a reversal email removes its pending item
-(or its entry, if it went straight in); hold-prone merchants (EV
-charging, hotels, petrol) wait a day marked "may be a hold"; tiny card
-checks and identical charges minutes apart are flagged.
+**Decided by Shawn 2026-12-10: "Drop it for me."** Asked whether a
+charge UOB cancels, or a temporary hold (EV charging, hotels, petrol),
+should be dropped quietly or flagged for him. So a reversal email
+clears its pending charge with no flag and nothing for him to do. The
+function stays add-only, so the app hides the pair; no row is deleted.
+Working detail, not yet his word: hold-prone merchants wait a day
+before showing, so a same-day reversal can clear them first. Still to
+settle in the release 2 session: a reversal that arrives after he has
+already approved the charge (remove the entry quietly too?); a
+reversal for a different amount; a hold that is never reversed (the
+14 Nov EV charge); and whether tiny card checks and identical charges
+minutes apart are dropped or flagged (a double charge is a real
+charge).
 
 **Shipped 2026-12-03, v1.29: tap a category, see its entries; 🧮 to the
 month.** Shawn's ask (2026-11-30): "once I click into the categories
