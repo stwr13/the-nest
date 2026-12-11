@@ -193,6 +193,20 @@ pulse on approve, nothing else animated, because it is tapped daily.
 Check against the live screen first; it may already do this. Not part
 of release 3, whose pop-ups are drawn by iOS, not the Nest.
 
+**Release 3, working scope, not locked (planning began 2026-12-12).**
+Shawn's answers to the five questions:
+1. **One pop-up per charge, as it comes** ("pop up as they come").
+2. **Quiet hours: open.** Proposed: none in the app, because the
+   iPhone's own Sleep or Focus mode already holds notifications at night.
+3. **Hold-prone charges pop up later**, when they show in the list after
+   their day's wait.
+4. **Both phones get every charge**: "most of the cards are tied to me".
+5. **Cancellations and refunds pop up too.** Open detail: a cancellation
+   cleared quietly ("Drop it for me") would pop up as a notice only, with
+   nothing to do.
+Build after four or five days of release 2 use (from about 14 Dec), not
+during Supabase maintenance on 15 Dec, 22:15-23:15 SGT.
+
 **Security review of release 1, 2026-12-05.** A read-only review in its
 own session covered commits `cd49a16`..`f111f87`. It left out `d28de2a`,
 which only records v1.29.0. Nothing blocks release 2. The live checks
