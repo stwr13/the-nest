@@ -49,7 +49,7 @@ function readAlerts() {
       // email Shawn, once it has lasted BUSY_QUIET_MINUTES. Any other
       // error fails the run at once, as before.
       if (!googleBusy_(e)) {
-        props.deleteProperty('BUSY_SINCE');
+        clearBusy_(props);
         throw e;
       }
       const first = Number(props.getProperty('BUSY_SINCE')) || Date.now();
@@ -60,7 +60,7 @@ function readAlerts() {
       }
       throw e;
     }
-    props.deleteProperty('BUSY_SINCE');
+    clearBusy_(props);
   } finally {
     lock.releaseLock();
   }
@@ -71,6 +71,11 @@ function readAlerts() {
 function googleBusy_(e) {
   const msg = String((e && e.message) || e);
   return !/^The Nest/.test(msg) && /sorry, a server error occurred/i.test(msg);
+}
+
+// Only writes when there's something to clear: most runs have nothing.
+function clearBusy_(props) {
+  if (props.getProperty('BUSY_SINCE')) props.deleteProperty('BUSY_SINCE');
 }
 
 // One read of Gmail: send the new alerts, then save the place.
@@ -120,6 +125,7 @@ function read_(props) {
     try {
       return readMessage_(id);
     } catch (e) {
+      if (googleBusy_(e)) throw e; // Google's fault, not the email's
       unreadable.push(id);
       return null;
     }
@@ -239,4 +245,6 @@ function stop() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'readAlerts') ScriptApp.deleteTrigger(t);
   });
+  // an old fault mustn't cut short the quiet window after a restart
+  clearBusy_(PropertiesService.getScriptProperties());
 }

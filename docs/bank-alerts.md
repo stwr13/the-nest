@@ -29,11 +29,11 @@ What can go wrong, and what it costs:
   failure emails come as a daily summary unless the trigger is set to
   "Notify me immediately" (Apps Script → Triggers → the trigger's
   pencil → Failure notification settings).
-- **Google has a passing fault** ("We're sorry, a server error
-  occurred"). The run saves nothing, so the next one catches up, and
-  the run ends quietly. Only if Google stays faulty for 30 minutes does
-  the run fail, so Google emails Shawn. Every other error fails the run
-  at once.
+- **Google answers "We're sorry, a server error occurred".** The run
+  saves nothing, so the next one catches up, and the run ends quietly.
+  Only if that error lasts 30 minutes does the run fail, so Google
+  emails Shawn. Every other error, Google's other ones included, fails
+  the run at once.
 - **The script stops running.** Google emails Shawn a failure summary
   (daily, unless set to immediately as above).
   Release 2 adds an in-app warning when no alert has arrived for two days.
