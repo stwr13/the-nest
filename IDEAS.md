@@ -12,7 +12,7 @@ captures, all Claire — she is now the module's most demanding user;
 Shawn has logged nothing in-app since 07-26 (he raises things in
 session instead).
 
-## Open decisions — board as of 2026-12-10 (resume here)
+## Open decisions — board as of 2026-12-11 (resume here)
 
 Live app is **v1.30.0**: the daily screens protected (v1.19), Overview in
 place of the Recurring tab (v1.20), ten categories instead of eighteen,
@@ -33,7 +33,9 @@ the UOB reader fills `pending_charges`; the app is unchanged and
 hand-logging carries on. **The five-day check passed 2026-12-09**, and
 **the security review's three fixes went live 2026-12-10** (both in
 JOURNEY). **Release 2 shipped and live 2026-12-10, v1.30.0** (JOURNEY):
-UOB hand-logging stopped that evening. **Next: release 3, pop-ups on
+UOB hand-logging stopped that evening. **2026-12-11, on Shawn's "Ok":**
+the reader now waits out Google's passing "server error" for 30
+minutes before emailing him (JOURNEY); no app change. **Next: release 3, pop-ups on
 both phones, in a fresh session.** The reversal and hold rule is now
 his word ("Drop it for me", below); its edge cases are the first thing
 to settle in that session. For release 2:
@@ -184,6 +186,12 @@ release 1 goes live:
 4. **The other banks, one at a time, DBS first,** with the reminder
    Shawn asked for: check that they work, so he can stop hand-logging
    most things.
+
+Later polish for the To review pile, not scoped (2026-12-11, from a
+UI-tips reel Shawn shared): Approve big and in thumb reach, a short
+pulse on approve, nothing else animated, because it is tapped daily.
+Check against the live screen first; it may already do this. Not part
+of release 3, whose pop-ups are drawn by iOS, not the Nest.
 
 **Security review of release 1, 2026-12-05.** A read-only review in its
 own session covered commits `cd49a16`..`f111f87`. It left out `d28de2a`,

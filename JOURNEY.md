@@ -2007,3 +2007,38 @@ a review closing when its charge goes. 198/198 tests (36 new). Version
 Watch, costing nothing: whether the guesses hold up (Grab especially);
 the first real cancellation and refund; and whether both of them clear
 the pile daily.
+
+## 2026-12-11 — The reader waits out Google's passing faults (`c8c8602`, `231d979`)
+
+**Why.** On the night of 10 Dec the Gmail reader failed five times
+between 3 and 6:30 AM, each time with Google's own "We're sorry, a
+server error occurred", and each failure emailed Shawn. Nothing was
+lost: a failed run saves nothing and the next one catches up. A
+read-only check matched all 13 UOB alerts since 9 Dec to a row,
+including one that came in mid-window, and shop names with an
+apostrophe or ampersand were stored clean.
+
+**What changed, on Shawn's "Ok".** That one error now ends the run
+quietly, and the run only fails (so Google emails Shawn) once it has
+lasted 30 minutes. Every other error fails at once, as before:
+refused or rejected alerts, a missing secret, the Nest not answering,
+and Google's other errors. No app files changed, so the version stays
+1.30.0.
+
+The code review at medium found ten things. Three were fixed: a
+Google fault while re-reading a refused alert no longer reports a false
+database refusal; `stop()` clears an old fault so a restart gets the
+full window; the marker is only cleared when set. The doc now names the
+one error that passes quietly. Left as is, and told to Shawn: a fault
+that comes and goes never adds up to 30 minutes (alerts still arrive on
+the runs that work, and the app warns after two days without one), and
+the reader has no repo test, as before.
+
+A throwaway simulation outside the repo ran the real reader script with
+a fake Gmail, a fake Nest and a moving clock: 11 of 11 cases passed;
+the old script failed the six about Google's fault. 198/198 tests.
+
+Going live: the script in Google was confirmed equal to `dea0e5b`'s
+first, so that is the rollback. The new one was loaded from the pushed
+commit, fingerprinted before and after saving, and run once by hand
+without error. Its manifest and Gmail access are unchanged.
