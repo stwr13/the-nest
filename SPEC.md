@@ -185,3 +185,12 @@ Shawn's ask (2026-11-30): "once I click into the categories here, it shows me th
 5. **A 🧮 header button jumps to the top of Money's month card**, on whichever month Money is showing. The three header icons narrow from 44px to 38px wide so Sign out stays on one line at 375px.
 
 Declined: a hint under Savings ("dont need the hint under savings").
+
+## v1.31 — Where each Due now item is paid from (LOCKED by Shawn 2026-12-12)
+
+Shawn's ask: "in the approval, especially for this recurring, I can identify it and I know which bank account to look into to see whether it has been deducted." The first build (card name and badge on one grey line) wrapped badly at phone width; his redesign replaced it the same day, locked with "Ok".
+
+1. **Each Due now row leads with the bold item name, then a small grey label in brackets** for where it's paid from, e.g. "(Bank GIRO)". The late badge sits alone on the line below.
+2. **Labels are short nicknames, never account numbers** ("we won't remember the exact number"). Bank accounts read "(… GIRO)" so a card charge isn't mistaken for a bank debit. They live in `cards.short_label` (`db/migrations/2026-12-12-card-short-label-v1_31.sql`, additive), set by SQL; there is no box for it in the app. The label list is household data and stays out of this repo.
+3. **No label: the card's full name in brackets**, which may wrap. No card set: no brackets. A card set but not found: "(card not loaded)", never passing for no card. The label comes with the Recurring items, not the ledger's card list.
+4. **Policy endings sit right after the item name, without "…"** (a data change, not code).

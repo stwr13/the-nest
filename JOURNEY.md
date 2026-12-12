@@ -2042,3 +2042,44 @@ Going live: the script in Google was confirmed equal to `dea0e5b`'s
 first, so that is the rollback. The new one was loaded from the pushed
 commit, fingerprinted before and after saving, and run once by hand
 without error. Its manifest and Gmail access are unchanged.
+
+## 2026-12-12 — v1.31.0: where each Due now item is paid from (`ae93277`)
+
+**Why.** Shawn, on approving recurring items: "I can identify it and I
+know which bank account to look into to see whether it has been
+deducted." Locked that morning as a second grey line: the card's name,
+then the late badge.
+
+**Built twice, same session.** The first build worked but wrapped badly
+with real-length names: about 30 characters fit beside the amount, a
+GIRO account's name runs past that, and the badge broke off onto its own
+line. Three layouts were mocked up at phone width; Shawn proposed a
+better one: "make the main item or name very clear, but then in terms of
+which account is being used, just put it in small brackets", and policy
+endings "right next to the key item" without "…". Labels are short
+nicknames, not account numbers ("we won't remember the exact number"),
+with bank accounts reading "(… GIRO)". He approved the label list, chose
+1A 2A 3A 4A on the last four questions, and locked it with "Ok".
+
+**What shipped.** Bold name, small bracketed label, badge alone below. A
+new `cards.short_label` column, filled by SQL; no label falls back to
+the full card name, and a card that didn't load says so. Nine recurring
+names lost their "…". The migration and the label fill ran before the
+push, on Shawn's "Ok", and a SELECT confirmed both; the label list, the
+renames and their undo are in the vault, not here.
+
+**Two code reviews at medium.** The first: a card list that failed to
+load would have looked like "no card" (fixed), and a redraw on card save
+could close an open amount box (dropped). The second: reading the label
+from the ledger's card list meant a missing column could take down the
+first screen, so the label now rides the Recurring items' join; the undo
+now waits until both phones show v1.30.0, because the service worker
+serves cached files first; and the label list moved off the public
+board. Left: a card renamed in the app updates its Due now label on the
+next refresh, not at once.
+
+Checked in a phone-width preview on sample data with a fake backend: a
+labelled card, a bank account, a card without a label (full name,
+wrapping) and no card; ticks on and off, Edit and Skip open; Overview
+next door. 203/203 tests (5 new). Version 1.31.0. Snapshot, sample data:
+`docs/snapshots/2026-12-12-v1.31.0-due-tags-sample-data.png`.

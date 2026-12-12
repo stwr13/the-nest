@@ -12,9 +12,9 @@ captures, all Claire — she is now the module's most demanding user;
 Shawn has logged nothing in-app since 07-26 (he raises things in
 session instead).
 
-## Open decisions — board as of 2026-12-11 (resume here)
+## Open decisions — board as of 2026-12-12 (resume here)
 
-Live app is **v1.30.0**: the daily screens protected (v1.19), Overview in
+Live app is **v1.31.0**: the daily screens protected (v1.19), Overview in
 place of the Recurring tab (v1.20), ten categories instead of eighteen,
 Recurring items editable from Overview (v1.21), the repairs from a full
 review (v1.22), tick boxes in Due now with tighter Running rows (v1.23),
@@ -23,8 +23,59 @@ ledger loaded, the idea box retired, a bills-only tick on cards and a
 monthly backup inside Supabase (v1.26), Month by month in place of
 Year ahead (v1.27), 📋 to the Ledger with shorter card rows (v1.28), and
 a category's entries from Money with 🧮 to the month (v1.29), and the
-bank-alert pile, To review, on Money (v1.30).
-Scope and rules are in SPEC.md. No next ship is locked.
+bank-alert pile, To review, on Money (v1.30), and where each Due now
+item is paid from, in small brackets after its name (v1.31).
+Scope and rules are in SPEC.md. **Next: release 3, pop-ups on both
+phones, in a fresh session** (below).
+
+**LOCKED 2026-12-12: the paying card or account on each Due now row.**
+Version: the next minor (v1.31.0 if it ships before release 3), as this
+repo numbers every visible change; it was called "v1.30.1" in the
+session that locked it. Shawn: "I guess, go ahead." Why, in his words: "in the
+approval, especially for this recurring, I can identify it and I know
+which bank account to look into to see whether it has been deducted."
+Scope: each Due now row gets a second line naming the item's card (the
+`cards` name for its `card_id`), with the late badge on the same line,
+for example "UOB a/c …XXXX (GIRO) · 2 days late". No card set: the line
+shows the badge alone. Display only, one screen, no new maths; names go
+in as textContent. Preview at phone width (Due now open, ticks on and
+off, Edit and Skip open) before his OK to push. Recommended tier:
+Sonnet-class is enough (one screen, display only, scope fully written);
+Shawn picks. Start it in a fresh session (the 12 Dec session hit its
+size warning). Same day, no app change: recurring names now carry
+policy endings, and GIRO items move to two new bills-only cards for the
+UOB accounts they really come out of (the evidence and SQL are in the
+vault, not here; whether that SQL has run is in the vault note).
+
+**LOCKED 2026-12-12, same session, replacing the design above:** the
+first build (card name, then the badge, on one grey line) wrapped badly
+at phone width with real-length names: about 30 characters fit, a GIRO
+account line runs past that, and the badge broke off onto its own line.
+Shawn's redesign: "make the main item or name very clear, but then in
+terms of which account is being used, just put it in small brackets
+(like UOB or DBS)", and for the policy ending "don't put '...', just
+put it right next to the key item". Mocked up: bold name, small grey
+label in brackets after it, the late badge alone underneath. Decided
+by Shawn: no account numbers in the label ("I don't need ... the number
+behind UOB"); bank accounts read like "(UOB GIRO)", so a card charge
+isn't mistaken for a bank debit; cards get a short nickname, because
+"we won't remember the exact number. So, like UOB Visa Signature, it
+should be UOBVS, then UOB Ladies, so on and so forth." That makes the
+label free text per card, in its own field on `cards` (a schema change;
+a card without one shows its full name). Draft labels from a live read
+the same day are in the vault note, with the SQL. Shawn: "the naming
+convention looks good". Then, on four questions, "1A 2A 3A 4A": drop
+the "..." from all nine recurring names that have it, Claire's
+Manulife included; leave that Manulife item on PayNow for now (it is
+really UOB GIRO, account unknown); labels set by SQL only, no box in
+the card sheet; real digits in this board swapped for "…XXXX". The
+drafted SQL and its undo are in the vault, not here. Opus-class build
+(schema and live data). Shawn locked it with "Ok". Labels come with the
+Recurring items (`cards(name, short_label)`), not the ledger's card
+list, so a missing column can't take down the first screen.
+**Shipped and live 2026-12-12, v1.31.0** (JOURNEY entry), after the
+migration and the nine renames ran on his "Ok". Watch: whether the
+labels read right on both phones.
 
 **LOCKED 2026-12-04: bank alerts into a pile to confirm.** Shawn:
 "Okay, let's lock it in." Opus for all four releases (he didn't pick
