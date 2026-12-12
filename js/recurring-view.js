@@ -37,13 +37,14 @@ export function nextDue(fromDue, cadence, anchorDay) {
 }
 
 // v1.31: where a Due now item is paid from, as the small bracketed tag
-// after its name. A card's short label ("UOB GIRO", "UOBVS") when it
-// has one, else its full name, which may wrap (short: false). A card
-// that is set but not in the list (cards failed to load) says so, so it
-// never passes for "no card". No card set: null, and no tag at all.
-export function payerTag(cardId, cards) {
-  if (cardId == null) return null;
-  const card = cards.find((c) => c.id === cardId);
+// after its name. It reads the card joined onto the item itself
+// (item.cards), so a failed ledger load can't blank it, and falls back
+// to the cards list. A card's short label when it has one, else its full
+// name, which may wrap (short: false). A card that is set but found
+// nowhere says so, so it never passes for "no card". No card: null.
+export function payerTag(item, cards = []) {
+  if (item.card_id == null) return null;
+  const card = item.cards ?? cards.find((c) => c.id === item.card_id);
   if (!card) return { text: "card not loaded", short: true };
   const label = card.short_label?.trim();
   return label ? { text: label, short: true } : { text: card.name, short: false };

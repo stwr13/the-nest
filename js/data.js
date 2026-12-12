@@ -39,7 +39,7 @@ export async function fetchExpenses() {
 export async function fetchCards() {
   const { data, error } = await supabase
     .from("cards")
-    .select("id, name, cap, note, earn_types, color, image, sort_order, earn_review_date, retired, bills_only, short_label")
+    .select("id, name, cap, note, earn_types, color, image, sort_order, earn_review_date, retired, bills_only")
     .order("sort_order")
     .order("name");
   if (error) throw error;
@@ -232,7 +232,7 @@ export async function fetchRecurring() {
   const { data, error } = await supabase
     .from("recurring")
     .select(
-      "id, name, amount, cadence, anchor_day, next_due, end_date, category_id, card_id, paid_by, active, last_confirmed, categories(name, icon, excluded_from_totals, kind), cards(name)",
+      "id, name, amount, cadence, anchor_day, next_due, end_date, category_id, card_id, paid_by, active, last_confirmed, categories(name, icon, excluded_from_totals, kind), cards(name, short_label)",
     )
     .order("next_due", { ascending: true, nullsFirst: false })
     .order("name");

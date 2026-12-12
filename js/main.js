@@ -2657,7 +2657,7 @@ function dueRow(item, today, ticks = false) {
   badge.textContent = late === 0 ? "due today" : `${late} day${late === 1 ? "" : "s"} late`;
   // v1.31: where it's paid from, small and in brackets after the name,
   // so a confirm says which statement to check. textContent throughout.
-  const tag = payerTag(item.card_id, cardsCache);
+  const tag = payerTag(item, cardsCache);
   if (tag) {
     const span = document.createElement("span");
     span.className = tag.short ? "due-tag due-tag-short" : "due-tag";
