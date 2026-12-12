@@ -10,6 +10,7 @@ import {
   monthlyEquivalentCents,
   CADENCE_LABEL,
   recurringEdit,
+  payerTag,
 } from "./recurring-view.js";
 import {
   monthSplit,
@@ -2654,13 +2655,17 @@ function dueRow(item, today, ticks = false) {
   const badge = document.createElement("span");
   badge.className = late === 0 ? "badge badge-today" : "badge badge-late";
   badge.textContent = late === 0 ? "due today" : `${late} day${late === 1 ? "" : "s"} late`;
-  // v1.31: the paying card or account, so a confirm says which statement
-  // to check for the deduction. No card set: the badge alone. A card set
-  // but not loaded (the ledger failed) says so, never passes for "none".
+  // v1.31: where it's paid from, small and in brackets after the name,
+  // so a confirm says which statement to check. textContent throughout.
+  const tag = payerTag(item.card_id, cardsCache);
+  if (tag) {
+    const span = document.createElement("span");
+    span.className = tag.short ? "due-tag due-tag-short" : "due-tag";
+    span.textContent = `(${tag.text})`;
+    name.append(" ", span);
+  }
   const sub = document.createElement("div");
   sub.className = "due-sub";
-  const payer = item.card_id == null ? null : (cardName(item.card_id) ?? "card not loaded");
-  if (payer) sub.append(payer, " · "); // append(string) is a text node
   sub.append(badge);
   left.append(name, sub);
 

@@ -10,6 +10,7 @@ import {
   CADENCE_MONTHS,
   CADENCE_LABEL,
   recurringEdit,
+  payerTag,
 } from "../js/recurring-view.js";
 
 const item = (over = {}) => ({
@@ -186,3 +187,27 @@ test("an edit that can't be saved says why", () => {
   assert.deepEqual(recurringEdit(ending, edit({ nextDueDate: "2026-12-31" })).fields.next_due, "2026-12-31");
 });
 
+
+// v1.31: the bracketed tag on a Due now row (sample cards only)
+test("payerTag: the short label when a card has one", () => {
+  const cards = [{ id: 1, name: "Bank Visa Signature · Tap", short_label: "BankVS" }];
+  assert.deepEqual(payerTag(1, cards), { text: "BankVS", short: true });
+});
+
+test("payerTag: the full name, allowed to wrap, when there's no label", () => {
+  const cards = [
+    { id: 1, name: "Sample Rewards (MC)", short_label: null },
+    { id: 2, name: "Sample One", short_label: "   " },
+  ];
+  assert.deepEqual(payerTag(1, cards), { text: "Sample Rewards (MC)", short: false });
+  assert.deepEqual(payerTag(2, cards), { text: "Sample One", short: false });
+});
+
+test("payerTag: no card set means no tag at all", () => {
+  assert.equal(payerTag(null, [{ id: 1, name: "x" }]), null);
+  assert.equal(payerTag(undefined, []), null);
+});
+
+test("payerTag: a card that didn't load never passes for no card", () => {
+  assert.deepEqual(payerTag(7, []), { text: "card not loaded", short: true });
+});

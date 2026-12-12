@@ -36,6 +36,19 @@ export function nextDue(fromDue, cadence, anchorDay) {
   return isoDate(target);
 }
 
+// v1.31: where a Due now item is paid from, as the small bracketed tag
+// after its name. A card's short label ("UOB GIRO", "UOBVS") when it
+// has one, else its full name, which may wrap (short: false). A card
+// that is set but not in the list (cards failed to load) says so, so it
+// never passes for "no card". No card set: null, and no tag at all.
+export function payerTag(cardId, cards) {
+  if (cardId == null) return null;
+  const card = cards.find((c) => c.id === cardId);
+  if (!card) return { text: "card not loaded", short: true };
+  const label = card.short_label?.trim();
+  return label ? { text: label, short: true } : { text: card.name, short: false };
+}
+
 // What the due strip shows: everything already owed, oldest first.
 // Confirming late is normal (nobody opens the app on the 1st), so a
 // backlog is an expected state, not an error — it is the visible form
