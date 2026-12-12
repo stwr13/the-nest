@@ -24,6 +24,11 @@
 - Installable PWA (manifest + service worker). Install path is the share-sheet → Add to Home Screen, from Safari or Chrome.
 - Palette: green × pastel-pink blend — one household aesthetic for two people with different taste.
 - Fail gracefully: when offline or a request fails, show a visible message ("No connection — entry not saved"). Never fail silently.
+- Confirm success, don't just state it: a saved entry gives a brief pulse on the row it landed in. The other half of "fail gracefully".
+- Motion follows frequency: the more often something is used, the less it animates. Logging an expense stays instant; movement is for rare moments only.
+- Three choices or fewer per step. The main action is big and within thumb reach. Every tap responds in under 400 ms.
+- One focus at a time: when a sheet, pop-up or review card is open, dim the rest of the screen.
+- Respect iOS Reduce Motion: with it on, a pulse becomes a plain colour change.
 
 ## Process standards
 
