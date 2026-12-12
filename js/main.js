@@ -1576,6 +1576,7 @@ async function refreshCards() {
   cardImageUrls = await fetchCardImageUrls(cardsCache).catch(() => new Map());
   renderCardOptions();
   renderCards(expensesCache);
+  renderDue(); // a renamed card shows on its Due now rows straight away
 }
 
 document.getElementById("card-add").addEventListener("click", () => openCardDialog(null));
@@ -2654,7 +2655,14 @@ function dueRow(item, today, ticks = false) {
   const badge = document.createElement("span");
   badge.className = late === 0 ? "badge badge-today" : "badge badge-late";
   badge.textContent = late === 0 ? "due today" : `${late} day${late === 1 ? "" : "s"} late`;
-  left.append(name, badge);
+  // v1.31: the paying card or account, so a confirm says which statement
+  // to check for the deduction. No card set: the badge alone.
+  const sub = document.createElement("div");
+  sub.className = "due-sub";
+  const payer = cardName(item.card_id);
+  if (payer) sub.append(payer, " · "); // append(string) is a text node
+  sub.append(badge);
+  left.append(name, sub);
 
   const right = document.createElement("div");
   right.className = "due-right";

@@ -869,6 +869,8 @@ select:focus {
 .due-right { flex: none; text-align: right; white-space: nowrap; }
 
 .due-name { font-weight: 700; font-size: 0.95rem; overflow-wrap: anywhere; }
+/* v1.31: the paying card or account, then how late */
+.due-sub { font-size: 0.76rem; color: var(--ink-soft); overflow-wrap: anywhere; margin-top: 0.1rem; }
 
 .due-links { font-size: 0.76rem; font-weight: 600; color: var(--ink-soft); }
 .due-link {
